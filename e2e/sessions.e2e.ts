@@ -92,7 +92,7 @@ describe("the left panel", () => {
       ["working", "waiting", "ready"].map(
         (state) =>
           getComputedStyle(
-            document.querySelector(".counts .dot." + state) as Element,
+            document.querySelector(`.counts .dot.${state}`) as Element,
           ).backgroundImage,
       ),
     );
