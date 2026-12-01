@@ -28,8 +28,8 @@ From the top: the folder field and the search field, the counts of working, wait
 - **Older section.** It lists the rest of the sessions as plain rows. A click on the heading folds the section. The section starts folded. Both headings show the number of sessions.
 - **One place for each session.** A session is never in two sections. When you open a session, it moves up to Open. When you close its tab, it moves back.
 - **Card content.** A card shows the state dot, the name and the age. It shows a chip for the repository (the folder that holds `.git`), a chip for the branch, and a chip for the model, for example "Sonnet 5.5". The three chips are on one line. Then the card shows the agent list (see section 3) and the last prompt in two lines.
-- **Card marks.** A window icon marks a session in its own window. A blue ring marks the selected card. A thin orange or red border marks a session that works or waits.
-- **State dots.** An orange dot that pulses means working. A red dot means waiting for you. A green dot means ready.
+- **Card marks.** A window icon marks a session in its own window. A light ring (bone color) marks the selected card. A thin amber or red border marks a session that works or waits.
+- **State cells.** The state of a session is a hexagon, a cell of the hive. It appears the same on cards, tabs, rows, agents and the counts. An amber cell that pulses means working. A red cell that swells means waiting for you. A quiet green cell means ready. With reduced motion set in the system, the cells do not move.
 - **Right-click menu.** The menu sets the color of every session. For an open session, it also has these items: go to tab, undock or dock, close tab (for a session in its own window, it closes the window and the session).
 - **Usage footer.** See section 8.
 
@@ -41,12 +41,12 @@ With the left panel hidden, the panes use the full width. The picture shows four
 
 ![The grid layout with four terminals and the left panel visible](images/grid.png)
 
-Four sessions in the grid layout. The blue ring marks the selected pane.
+Four sessions in the grid layout. The light ring marks the selected pane.
 
 - **Real terminals.** Each session runs `claude` in a pseudo terminal. A new session runs `claude --session-id <id>`. An old session runs `claude --resume <id>`. The login shell of the user runs the command. Because of this, a shell function with the name `claude` works.
 - **Layouts.** The layouts are single, 1×2 (side by side), 2×1 (stacked), 2×2, 3×3 and 4×4. A button at the top right shows the current layout as a small picture. A click opens a list of pictures, and each one has a tooltip with its name. Hive saves the layout. You can drag the dividers between panes in the layouts up to 2×2. The dividers are thin (4 pixels), but the area that you can grab is wider. Hive saves their positions. The 3×3 and 4×4 layouts have equal panes.
 - **Waiting pulse.** In every layout except single, the border of a pane pulses red while its session waits for you.
-- **Selected pane.** A blue ring marks the selected pane. It gets the next session that you pick. A click in a pane selects it.
+- **Selected pane.** A light ring (bone color) marks the selected pane. It gets the next session that you pick. A click in a pane selects it.
 - **Tab bar.** Each tab shows the pane number in a split layout, the state dot, the name, a button to undock, and a close button. The bar lists docked tabs only. A tab in its own window has no tab in the bar. The bar scrolls sideways only when the tabs do not fit. Its scroll stops at the ends. The selected tab scrolls into view. A double click on a tab in a split layout switches to the single layout and shows that tab in the pane. In the single layout it changes nothing. A double click on a button of the tab does nothing extra. A middle click on a tab closes it, the same as the close button. A middle click on a button of the tab does nothing.
 - **New session.** The "New Session" button starts a session in the selected folder. It sits right after the last tab, because a new session opens as the last tab. When the tabs do not fit, they scroll and the button stays in view. The keys for this are in section 10.
 - **Process exit.** After Claude ends, for example after `/exit`, the tab closes. A process that fails within 3 seconds keeps its tab. Then the error stays readable.
