@@ -255,13 +255,23 @@ button {
   background: var(--ready);
 }
 
+/* Working has a hole, so it differs from the solid ready cell without color. The hole is a hexagon-friendly circle. */
 .dot.working {
-  background: var(--working);
+  background: radial-gradient(
+    circle at 50% 50%,
+    transparent 1.6px,
+    var(--working) 2.1px
+  );
   animation: pulse 1.2s ease-in-out infinite;
 }
 
+/* Waiting has a light center, so it differs from the working cell without color and without motion. */
 .dot.waiting {
-  background: var(--waiting);
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--select) 1.7px,
+    var(--waiting) 2.2px
+  );
   animation: swell 0.9s ease-in-out infinite;
 }
 
@@ -424,6 +434,12 @@ button {
 .age {
   font-size: 11px;
   color: var(--muted);
+}
+
+/* Text on a card or a row that a color tag tints needs a lighter grey, or it falls under 4.5:1 on the yellow tag. */
+.card,
+.row {
+  --muted: #bfc1cb;
 }
 
 .card {
@@ -620,7 +636,7 @@ button {
 }
 
 .usage-forecast[data-level="red"] {
-  color: #ff5a4f;
+  color: #ff7b72;
   background: rgba(255, 90, 79, 0.16);
 }
 
