@@ -259,7 +259,7 @@ describe("the forecast label in the usage limits", () => {
   });
 
   test("the three levels have three different colors", () => {
-    // Green and red keep the colors of the bars. Yellow is a third color.
+    // Green and red are the colors of the bars and the state cells. Yellow is a third color.
     assert.equal(levelColors.get("green"), "rgb(95, 174, 138)");
     assert.equal(levelColors.get("red"), "rgb(255, 90, 79)");
     const yellow = levelColors.get("yellow");
