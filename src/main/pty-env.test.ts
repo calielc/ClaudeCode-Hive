@@ -31,3 +31,17 @@ test("the settings that the user chooses stay", () => {
 test("a variable without a value is left out", () => {
   assert.deepEqual(withoutSessionMarkers({ A: undefined, B: "1" }), { B: "1" });
 });
+
+test("the NO_COLOR of a Claude Code command is removed, so the terminal keeps its colours", () => {
+  const clean = withoutSessionMarkers({
+    CLAUDECODE: "1",
+    NO_COLOR: "1",
+    COLORTERM: "truecolor",
+    FORCE_COLOR: "1",
+  });
+  assert.deepEqual(clean, { COLORTERM: "truecolor", FORCE_COLOR: "1" });
+});
+
+test("a NO_COLOR that the user sets stays when no Claude Code session started Hive", () => {
+  assert.deepEqual(withoutSessionMarkers({ NO_COLOR: "1" }), { NO_COLOR: "1" });
+});
