@@ -9,6 +9,7 @@ import { activateTab } from "../actions";
 import { shortModelName } from "../format";
 import { setState, useStore } from "../state";
 import { pressable } from "./a11y";
+import { StateDot } from "./StateDot";
 
 /** Polls a value from the main process while the component is mounted. */
 function usePolled<T>(
@@ -228,7 +229,10 @@ export function AgentList({
           onClick={() => choose(agent.key)}
           {...pressable(() => choose(agent.key))}
         >
-          <i className={`dot ${agent.running ? "working" : "ready"}`} />
+          <StateDot
+            state={agent.running ? "working" : "ready"}
+            label={agent.running ? "Running" : "Done"}
+          />
           <span className="agent-type">{agent.icon}</span>
           <span className="agent-name">{agent.description}</span>
           {agent.note && <span className="agent-note">{agent.note}</span>}

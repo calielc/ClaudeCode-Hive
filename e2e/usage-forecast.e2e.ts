@@ -259,9 +259,9 @@ describe("the forecast label in the usage limits", () => {
   });
 
   test("the three levels have three different colors", () => {
-    // Green and red keep the colors of the bars. Yellow is a third color.
-    assert.equal(levelColors.get("green"), "rgb(77, 191, 102)");
-    assert.equal(levelColors.get("red"), "rgb(235, 77, 77)");
+    // Green is the color of the bars and the state cells. The red of the label is lighter than the red of the bars, so it passes 4.5:1 on its tint. Yellow is a third color.
+    assert.equal(levelColors.get("green"), "rgb(95, 174, 138)");
+    assert.equal(levelColors.get("red"), "rgb(255, 123, 114)");
     const yellow = levelColors.get("yellow");
     assert.ok(yellow);
     assert.notEqual(yellow, levelColors.get("green"));

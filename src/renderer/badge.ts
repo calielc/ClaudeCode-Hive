@@ -8,7 +8,7 @@ export function drawBadge(count: number): string {
   if (!context) {
     return "";
   }
-  context.fillStyle = "#eb4d4d";
+  context.fillStyle = "#ff5a4f";
   context.beginPath();
   context.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
   context.fill();

@@ -68,6 +68,40 @@ describe("the left panel", () => {
     await row(page, "Fix login flow").waitFor();
   });
 
+  test("every state cell has a text label, and the three states differ without color", async () => {
+    const { page } = hive;
+    await row(page, "Fix login flow").waitFor();
+    const cells = await page.locator(".dot").evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        hidden: node.getAttribute("aria-hidden"),
+        label: node.getAttribute("aria-label"),
+        title: node.getAttribute("title"),
+      })),
+    );
+    // The three cells of the counts sit next to their text, so they are decoration. All others have a label.
+    assert.equal(cells.filter((cell) => cell.hidden === "true").length, 3);
+    assert.ok(cells.length > 3);
+    for (const cell of cells) {
+      assert.ok(
+        cell.hidden === "true" || (cell.label && cell.label === cell.title),
+        JSON.stringify(cell),
+      );
+    }
+    // Ready is solid, working has a hole and waiting has a light center, so a person who cannot tell the colors can still tell the cells.
+    const fills = await page.evaluate(() =>
+      ["working", "waiting", "ready"].map(
+        (state) =>
+          getComputedStyle(
+            document.querySelector(`.counts .dot.${state}`) as Element,
+          ).backgroundImage,
+      ),
+    );
+    assert.equal(fills[2], "none");
+    assert.notEqual(fills[0], "none");
+    assert.notEqual(fills[1], "none");
+    assert.notEqual(fills[0], fills[1]);
+  });
+
   test("puts the sessions of the last day in an open section and the older ones in a folded section", async () => {
     const { page } = hive;
     await row(page, "Fix login flow").waitFor();

@@ -27,6 +27,7 @@ import { forecastUsage, type UsageForecast } from "../usage-forecast";
 import { AgentList } from "./AgentView";
 import { pressable } from "./a11y";
 import { reorderProps } from "./reorder";
+import { StateDot } from "./StateDot";
 
 const DAY = 86_400_000;
 
@@ -184,15 +185,15 @@ function Counts() {
   return (
     <div className="counts">
       <span>
-        <i className="dot working" />
+        <StateDot state="working" decorative />
         {count("working")} Working
       </span>
       <span>
-        <i className="dot waiting" />
+        <StateDot state="waiting" decorative />
         {count("waiting")} Waiting
       </span>
       <span>
-        <i className="dot ready" />
+        <StateDot state="ready" decorative />
         {count("ready")} Ready
       </span>
     </div>
@@ -351,7 +352,7 @@ function SessionRow({
       {...pressable(() => openSession(session))}
       onContextMenu={(event) => openMenu(event, session.id)}
     >
-      <i className={`dot ${session.state}`} />
+      <StateDot state={session.state} />
       <div className="row-text">
         <span className="row-title">{session.title}</span>
         {note && <span className="row-note">{note}</span>}
@@ -394,7 +395,7 @@ function SessionCard({ session, now }: { session: SessionInfo; now: number }) {
       onContextMenu={(event) => openMenu(event, session.id)}
     >
       <div className="card-head">
-        <i className={`dot ${session.state}`} />
+        <StateDot state={session.state} />
         <span className="card-title">{session.title}</span>
         {isDetached && (
           <span className="window-mark" title="In its own window">
