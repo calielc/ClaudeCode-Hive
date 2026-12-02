@@ -27,6 +27,7 @@ import { tagColor } from "../themes";
 import { SidePaneView } from "./AgentView";
 import { pressable } from "./a11y";
 import { endOfListProps, reorderProps } from "./reorder";
+import { StateDot } from "./StateDot";
 
 /** The rows and columns of each layout. The tooltip reads rows by columns. */
 const LAYOUTS: {
@@ -279,8 +280,11 @@ function TabBar() {
             {layout !== "single" && pane >= 0 && pane < CAPACITY[layout] && (
               <span className="pane-badge">{pane + 1}</span>
             )}
-            <i
-              className={`dot ${openSessions.find((item) => item.id === tab.id)?.state ?? "ready"}`}
+            <StateDot
+              state={
+                openSessions.find((item) => item.id === tab.id)?.state ??
+                "ready"
+              }
             />
             <span className="tab-title">{tab.title}</span>
             <button
