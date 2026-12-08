@@ -68,6 +68,20 @@ export function newSession(): void {
   });
 }
 
+/** A new session whose history Hive deletes when you close it. */
+export function newTemporarySession(): void {
+  const { selectedFolder } = getState();
+  const id = crypto.randomUUID();
+  hive().markTemporary(selectedFolder, id);
+  openTab({
+    id,
+    folder: selectedFolder,
+    title: "Temporary session",
+    resume: false,
+    temporary: true,
+  });
+}
+
 export function openSession(session: SessionInfo): void {
   const tab = getState().tabs.find((item) => item.id === session.id);
   if (tab) {

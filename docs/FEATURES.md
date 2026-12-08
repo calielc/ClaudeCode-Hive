@@ -49,6 +49,8 @@ Four sessions in the grid layout. The light ring marks the selected pane.
 - **Selected pane.** A light ring (bone color) marks the selected pane. It gets the next session that you pick. A click in a pane selects it.
 - **Tab bar.** Each tab shows the pane number in a split layout, the state cell, the name, a button to undock, and a close button. The bar lists docked tabs only. A tab in its own window has no tab in the bar. The bar scrolls sideways only when the tabs do not fit. Its scroll stops at the ends. The selected tab scrolls into view. A double click on a tab in a split layout switches to the single layout and shows that tab in the pane. In the single layout it changes nothing. A double click on a button of the tab does nothing extra. A middle click on a tab closes it, the same as the close button. A middle click on a button of the tab does nothing.
 - **New session.** The "New Session" button starts a session in the selected folder. It sits right after the last tab, because a new session opens as the last tab. When the tabs do not fit, they scroll and the button stays in view. The keys for this are in section 10.
+- **Temporary session.** The arrow next to "New Session" offers "New temporary session". Its tab has a dashed edge. When it ends, Hive deletes what Claude Code saved about it: the transcript and the sub-agent files, the file history, the status file and its lines in the prompt history. If Hive stops before that, the next start does it. It is not anonymous: the prompts still go to Anthropic, and changes to your files stay. A `/clear` or `/resume` inside it starts a session that Hive keeps.
+- **Menus.** The File menu has New Session and New Temporary Session. The Layout menu has the six pane layouts and marks the current one.
 - **Process exit.** After Claude ends, for example after `/exit`, the tab closes. A process that fails within 3 seconds keeps its tab. Then the error stays readable.
 - **Agent list.** The card of an open session lists its agents under the chips. The first row is Main, the session itself. Each other row is an agent. It shows an icon for the type of the agent, the description, and the model. A session without agents shows no list. A list of more than about five rows scrolls inside the card.
 - **Agent status.** A cell shows if the agent still runs (amber) or is done (green). Done agents fold behind a row with the text "+N done". A small cross on a done agent hides it until the page reloads. A done agent leaves the list 30 minutes after it finishes. The agent that you have open stays in the list.
@@ -126,6 +128,7 @@ Eight colors mark sessions: red, orange, yellow, green, teal, blue, purple and p
 
 - Next tab and previous tab: Ctrl+Tab and Ctrl+Shift+Tab, on every system.
 - New session: Cmd+N on macOS and Ctrl+N on other systems.
+- New temporary session: Cmd+Shift+N on macOS and Ctrl+Shift+N on other systems. Hive deletes the history of a temporary session when it ends.
 - Search: Cmd+F on macOS and Ctrl+F on other systems.
 - Hide or show the left panel: Cmd+B on macOS and Ctrl+B on other systems.
 - Font size of the terminals: Ctrl and the mouse wheel (Cmd and the wheel also work on macOS). See section 3.

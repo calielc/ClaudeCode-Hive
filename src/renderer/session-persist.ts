@@ -6,6 +6,8 @@ export interface Tab {
   title: string;
   /** True for a session that already exists, false for a new one. */
   resume: boolean;
+  /** Hive deletes the history of this session when it ends. */
+  temporary?: boolean;
 }
 
 /**
@@ -58,6 +60,7 @@ export function parseSession(raw: string | null): SavedSession | null {
         folder: item.folder,
         title: item.title,
         resume: item.resume !== false,
+        ...(item.temporary === true && { temporary: true }),
       });
     }
   }

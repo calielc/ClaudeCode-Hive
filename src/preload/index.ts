@@ -25,6 +25,8 @@ const api: HiveApi = {
   hooksStatus: () => ipcRenderer.invoke("hooks:status"),
   installHooks: () => ipcRenderer.invoke("hooks:install"),
   pickFolder: () => ipcRenderer.invoke("dialog:pickFolder"),
+  markTemporary: (folder, id) =>
+    ipcRenderer.send("sessions:temporary", folder, id),
   resolveFolder: (path) => ipcRenderer.invoke("app:resolveFolder", path),
   setOpenTabs: (tabs: OpenTabRef[]) => ipcRenderer.send("tabs:setOpen", tabs),
   openExternal: (url) => ipcRenderer.send("app:openExternal", url),
@@ -60,6 +62,9 @@ const api: HiveApi = {
   setThemeMenu: (names, current) =>
     ipcRenderer.send("theme:menu", names, current),
   onSetTheme: (listener) => listen<[string]>("theme:set", listener),
+  setLayoutMenu: (layout) => ipcRenderer.send("layout:menu", layout),
+  onSetLayout: (listener) => listen<[string]>("layout:set", listener),
+  onNewSession: (listener) => listen<[boolean]>("menu:newSession", listener),
   update: {
     get: () => ipcRenderer.invoke("update:get"),
     onAvailable: (listener) =>

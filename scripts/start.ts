@@ -80,14 +80,14 @@ const lock = createHash("sha256")
 const modules = join(root, "node_modules");
 // A first run with packages in place only records the state. It must not wipe a working install.
 if (!existsSync(modules)) {
-  if (!run("npm ci")) {
+  if (!run("npm ci --include=dev")) {
     fail("npm ci failed.");
   }
   writeFileSync(installMark, lock);
 } else if (!existsSync(installMark)) {
   writeFileSync(installMark, lock);
 } else if (read(installMark) !== lock) {
-  if (!run("npm ci")) {
+  if (!run("npm ci --include=dev")) {
     fail("npm ci failed.");
   }
   writeFileSync(installMark, lock);
