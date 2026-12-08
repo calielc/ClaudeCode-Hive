@@ -136,6 +136,8 @@ export interface HiveApi {
   hooksStatus(): Promise<HooksStatus>;
   installHooks(): Promise<HooksStatus>;
   pickFolder(): Promise<string | null>;
+  /** Marks a new session as temporary: Hive deletes its history when its process ends. */
+  markTemporary(folder: string, id: string): void;
   /** The folder of a path that the user typed, or null when it is not a folder. `~` means the home folder. */
   resolveFolder(path: string): Promise<string | null>;
   setOpenTabs(tabs: OpenTabRef[]): void;
@@ -183,6 +185,12 @@ export interface HiveApi {
   setThemeMenu(names: string[], current: string): void;
   /** A theme chosen in the Theme menu. */
   onSetTheme(listener: (name: string) => void): () => void;
+  /** Tells the main process the current pane layout, for the Layout menu. */
+  setLayoutMenu(layout: string): void;
+  /** A layout chosen in the Layout menu. */
+  onSetLayout(listener: (layout: string) => void): () => void;
+  /** A new session chosen in the File menu. */
+  onNewSession(listener: (temporary: boolean) => void): () => void;
   update: {
     /** The newer release that the last check found, or null. */
     get(): Promise<UpdateInfo | null>;

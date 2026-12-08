@@ -10,6 +10,10 @@
 const SESSION_MARKERS =
   /^(CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(ENTRYPOINT|EXECPATH|SESSION_.*|CHILD_.*|BRIDGE_.*|MESSAGING_.*))$/;
 
+/** What electron-vite sets when it starts the app. A terminal that keeps them points npm and Electron at the app. */
+const START_VARIABLES =
+  /^(NODE_ENV|NODE_ENV_ELECTRON_VITE|ELECTRON_(EXEC_PATH|CLI_ARGS|MAJOR_VER|RENDERER_URL))$/;
+
 export function withoutSessionMarkers(
   env: NodeJS.ProcessEnv,
 ): Record<string, string> {
@@ -20,6 +24,13 @@ export function withoutSessionMarkers(
       continue;
     }
     if (fromClaudeCode && name === "NO_COLOR") {
+      continue;
+    }
+    // The start of the app sets these. A terminal that keeps them installs no developer packages with npm.
+    if (
+      env.NODE_ENV_ELECTRON_VITE !== undefined &&
+      START_VARIABLES.test(name)
+    ) {
       continue;
     }
     clean[name] = value;
