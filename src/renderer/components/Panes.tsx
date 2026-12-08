@@ -13,6 +13,7 @@ import {
   dismissUpdate,
   dropOnPane,
   newSession,
+  newTemporarySession,
   openUpdatePage,
   selectPane,
   setLayout,
@@ -140,6 +141,75 @@ function LayoutMenu() {
 /** The layouts that are an even grid of this size, without draggable dividers. */
 const EVEN_GRID: Partial<Record<LayoutMode, number>> = { grid3: 3, grid4: 4 };
 
+/** The button starts a session. The chevron next to it offers the other kind: a temporary session. */
+function NewSessionButton() {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    const outside = (event: globalThis.PointerEvent): void => {
+      if (!root.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", onEscape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", onEscape);
+    };
+  }, [open]);
+  return (
+    <div className="new-session-group" ref={root}>
+      <button
+        type="button"
+        className="new-session"
+        onClick={newSession}
+        title="New session in the selected folder"
+        {...endOfListProps()}
+      >
+        + New Session
+      </button>
+      <button
+        type="button"
+        className="new-session-more"
+        title="More kinds of session"
+        aria-label="More kinds of session"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        ▾
+      </button>
+      {open && (
+        <div className="new-session-menu" role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            title="Hive deletes the history of this session when you close it"
+            onClick={() => {
+              setOpen(false);
+              newTemporarySession();
+            }}
+          >
+            New temporary session
+            <kbd>
+              {window.hive.platform === "darwin" ? "Cmd" : "Ctrl"}+Shift+N
+            </kbd>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TopBar() {
   const sidebarHidden = useStore((state) => state.sidebarHidden);
   const hint = `${window.hive.platform === "darwin" ? "Cmd" : "Ctrl"}+B`;
@@ -160,15 +230,7 @@ export function TopBar() {
         </svg>
       </button>
       <TabBar />
-      <button
-        type="button"
-        className="new-session"
-        onClick={newSession}
-        title="New session in the selected folder"
-        {...endOfListProps()}
-      >
-        + New Session
-      </button>
+      <NewSessionButton />
       <div className="topbar-fill" {...endOfListProps()} />
       <UpdateNotice />
       <LayoutMenu />
@@ -233,7 +295,7 @@ function TabBar() {
           // biome-ignore lint/a11y/useKeyWithClickEvents: The role and the keyboard handler come from pressable().
           <div
             key={tab.id}
-            className={`tab ${selected === tab.id ? "selected" : ""} ${tabDrop?.id === tab.id ? (tabDrop.after ? "drop-after" : "drop-before") : ""}`}
+            className={`tab ${tab.temporary ? "temporary" : ""} ${selected === tab.id ? "selected" : ""} ${tabDrop?.id === tab.id ? (tabDrop.after ? "drop-after" : "drop-before") : ""}`}
             style={color ? { background: `${color}59` } : undefined}
             {...reorderProps(tab.id, "x")}
             onClick={() => activateTab(tab.id)}
@@ -286,7 +348,16 @@ function TabBar() {
                 "ready"
               }
             />
-            <span className="tab-title">{tab.title}</span>
+            <span
+              className="tab-title"
+              title={
+                tab.temporary
+                  ? "Temporary: Hive deletes the history of this session when you close it"
+                  : undefined
+              }
+            >
+              {tab.title}
+            </span>
             <button
               type="button"
               className="tab-close"

@@ -45,3 +45,18 @@ test("the NO_COLOR of a Claude Code command is removed, so the terminal keeps it
 test("a NO_COLOR that the user sets stays when no Claude Code session started Hive", () => {
   assert.deepEqual(withoutSessionMarkers({ NO_COLOR: "1" }), { NO_COLOR: "1" });
 });
+
+test("the NODE_ENV of the app does not reach a terminal, and a NODE_ENV of the user stays", () => {
+  assert.deepEqual(
+    withoutSessionMarkers({
+      NODE_ENV: "production",
+      NODE_ENV_ELECTRON_VITE: "production",
+      ELECTRON_EXEC_PATH: "/app/electron",
+      ELECTRON_MAJOR_VER: "45",
+    }),
+    {},
+  );
+  assert.deepEqual(withoutSessionMarkers({ NODE_ENV: "test" }), {
+    NODE_ENV: "test",
+  });
+});

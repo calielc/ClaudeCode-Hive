@@ -25,6 +25,12 @@ import { searchSessions } from "./search";
 import { scan } from "./sessions";
 import { listShells, readShellOutput } from "./shells";
 import { readUsage, readWaitingInfo, StatusMonitor } from "./status";
+import {
+  forgetOwnTemporary,
+  forgetTemporary,
+  markTemporary,
+  sweepTemporary,
+} from "./temporary";
 import { RELEASES_URL, UpdateChecker } from "./update-check";
 import { closedWindowAction } from "./window-close";
 
@@ -202,7 +208,11 @@ function undock(id: string, title: string): void {
 
 const ptys = new PtyManager(
   (id, data) => broadcast("pty:data", id, data),
-  (exit) => broadcast("pty:exit", exit),
+  (exit) => {
+    // The process needs a moment to close its files.
+    setTimeout(() => forgetTemporary(exit.id), 2000);
+    broadcast("pty:exit", exit);
+  },
 );
 
 function reveal(id: string): void {
@@ -391,6 +401,9 @@ function registerIpc(): void {
     ptys.resize(id, cols, rows),
   );
   ipcMain.on("pty:kill", (_event, id: string) => ptys.kill(id));
+  ipcMain.on("sessions:temporary", (_event, folder: string, id: string) =>
+    markTemporary(folder, id),
+  );
   ipcMain.on("windows:undock", (_event, id: string, title: string) =>
     undock(id, title),
   );
@@ -484,13 +497,66 @@ if (process.env.HIVE_SCREENSHOT) {
 }
 
 /** The application menu. The page sends the theme names and the current one, and the menu shows them as a Theme menu. */
-function buildMenu(themeNames: string[], currentTheme: string): void {
+function sendNewSession(temporary: boolean): void {
+  for (const window of mainWindows) {
+    window.show();
+    window.webContents.send("menu:newSession", temporary);
+  }
+}
+
+/** The pane layouts, as the Layout menu names them. The ids are those of the page. */
+const LAYOUT_ITEMS = [
+  ["single", "Single pane"],
+  ["sideBySide", "Side by side (1×2)"],
+  ["stacked", "Stacked (2×1)"],
+  ["grid", "Grid (2×2)"],
+  ["grid3", "Grid (3×3)"],
+  ["grid4", "Grid (4×4)"],
+] as const;
+
+/** What the page last sent. The menu is built again after each change. */
+const menuState = { themes: [] as string[], theme: "", layout: "single" };
+
+function buildMenu(): void {
+  const { themes: themeNames, theme: currentTheme } = menuState;
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       ...(isMac ? [{ role: "appMenu" as const }] : []),
-      { role: "fileMenu" },
+      {
+        label: "File",
+        submenu: [
+          {
+            label: "New Session",
+            // The page handles the key itself, so the menu only shows it.
+            accelerator: "CmdOrCtrl+N",
+            registerAccelerator: false,
+            click: () => sendNewSession(false),
+          },
+          {
+            label: "New Temporary Session",
+            accelerator: "CmdOrCtrl+Shift+N",
+            registerAccelerator: false,
+            click: () => sendNewSession(true),
+          },
+          { type: "separator" },
+          { role: isMac ? "close" : "quit" },
+        ],
+      },
       { role: "editMenu" },
       { role: "viewMenu" },
+      {
+        label: "Layout",
+        submenu: LAYOUT_ITEMS.map(([id, label]) => ({
+          label,
+          type: "radio" as const,
+          checked: id === menuState.layout,
+          click: () => {
+            for (const window of mainWindows) {
+              window.webContents.send("layout:set", id);
+            }
+          },
+        })),
+      },
       {
         label: "Theme",
         submenu: themeNames.map((name) => ({
@@ -510,10 +576,17 @@ function buildMenu(themeNames: string[], currentTheme: string): void {
 }
 
 void app.whenReady().then(() => {
-  buildMenu([], "");
-  ipcMain.on("theme:menu", (_event, names: string[], current: string) =>
-    buildMenu(names, current),
-  );
+  sweepTemporary();
+  buildMenu();
+  ipcMain.on("theme:menu", (_event, names: string[], current: string) => {
+    menuState.themes = names;
+    menuState.theme = current;
+    buildMenu();
+  });
+  ipcMain.on("layout:menu", (_event, layout: string) => {
+    menuState.layout = layout;
+    buildMenu();
+  });
   if (isMac) {
     app.dock?.setIcon(nativeImage.createFromPath(iconPath()));
   }
@@ -542,4 +615,5 @@ app.on("before-quit", () => {
   monitor.stop();
   updates?.stop();
   ptys.killAll();
+  forgetOwnTemporary();
 });

@@ -725,6 +725,61 @@ button {
   cursor: default;
 }
 
+/* A temporary session has a dashed edge: it will not stay. */
+.tab.temporary {
+  border-style: dashed;
+  border-color: var(--muted);
+}
+
+.new-session-group {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.new-session-group .new-session {
+  border-radius: 6px 0 0 6px;
+}
+
+.new-session-more {
+  height: 28px;
+  padding: 0 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+}
+
+.new-session-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  padding: 4px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+.new-session-menu button {
+  padding: 5px 10px;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+
+.new-session-menu kbd {
+  margin-left: 14px;
+  font: inherit;
+  color: var(--muted);
+}
+
+.new-session-menu button:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
 .tab.selected {
   border-color: var(--select);
 }

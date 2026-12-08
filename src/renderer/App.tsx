@@ -4,6 +4,8 @@ import {
   focusSearch,
   focusSelected,
   newSession,
+  newTemporarySession,
+  setLayout,
   setTheme,
   startMainWindow,
   toggleSidebar,
@@ -14,6 +16,7 @@ import { PaneLayout, TopBar } from "./components/Panes";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarSplitter } from "./components/SidebarSplitter";
 import { UndockedView } from "./components/UndockedView";
+import type { LayoutMode } from "./panes";
 import { shortcutFor } from "./shortcuts";
 import { useStore } from "./state";
 import { THEMES, themeNamed } from "./themes";
@@ -66,6 +69,8 @@ function MainView() {
         cycleTabs(action.backwards);
       } else if (action.type === "newSession") {
         newSession();
+      } else if (action.type === "newTemporarySession") {
+        newTemporarySession();
       } else if (action.type === "search") {
         // The search field sits in the left panel. A hidden panel comes back first.
         focusSearch();
@@ -76,6 +81,10 @@ function MainView() {
     window.addEventListener("keydown", onKey, true);
     window.hive.windows.onCycleTabs((backwards) => cycleTabs(backwards));
     window.hive.onSetTheme((name) => setTheme(name));
+    window.hive.onSetLayout((name) => setLayout(name as LayoutMode));
+    window.hive.onNewSession((temporary) =>
+      temporary ? newTemporarySession() : newSession(),
+    );
     // Typing must work right away after Alt-Tab back to Hive. A search field in use keeps the focus.
     window.addEventListener("focus", focusSelected);
     return undefined;
@@ -85,6 +94,11 @@ function MainView() {
   useEffect(() => {
     window.hive.setWaitingCount(waiting, waiting > 0 ? drawBadge(waiting) : "");
   }, [waiting]);
+
+  // The Layout menu marks the current layout.
+  useEffect(() => {
+    window.hive.setLayoutMenu(layout);
+  }, [layout]);
 
   // The Theme menu of the window lists the themes and marks the current one.
   useEffect(() => {

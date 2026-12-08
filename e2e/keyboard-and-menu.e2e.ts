@@ -204,3 +204,22 @@ describe("the keyboard and the right-click menu", () => {
     );
   });
 });
+
+describe("the temporary session key", () => {
+  let hive: Hive;
+
+  before(async () => {
+    hive = await launchHive();
+  });
+  after(async () => {
+    await hive.close();
+  });
+
+  test("Ctrl or Cmd with Shift and N opens a temporary session", async () => {
+    const modifier = process.platform === "darwin" ? "Meta" : "Control";
+    await hive.page.keyboard.press(`${modifier}+Shift+N`);
+    await hive.page.locator(".tab.temporary").waitFor();
+    assert.equal((await hive.state()).tabs.length, 1);
+    assert.equal(await hive.page.locator(".tab.temporary").count(), 1);
+  });
+});

@@ -38,6 +38,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/main/status.ts`: watches the status files and reads the usage.
 - `src/main/hooks.ts` and `hooks-settings.ts` with `scripts/hook.cjs` and `scripts/statusline-tap.cjs`: the hook installer and the two scripts that it installs.
 - `src/main/pty-env.ts`: removes the variables that mark a Claude Code session, and its `NO_COLOR`, from the environment of a terminal. `scripts/start.ts` uses it too, so a Hive that you start from a Claude Code session draws in colour.
+- `src/main/temporary.ts`: marks a new session as temporary (a file in `~/.claude-sessions/temporary`) and deletes what Claude Code saved about it when its process ends, at quit, or at the next start. It only marks a session that has no transcript, so it cannot delete an existing one.
 - `src/main/folder-path.ts`: turns a folder path that the user typed into the absolute path of a folder that exists, with `~` for the home folder.
 - `src/main/external-url.ts`: the links that can open outside the app.
 - `src/main/update-check.ts`: the check for a newer release. It compares versions, reads the answer of the GitHub API and runs the timer.
@@ -79,8 +80,8 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 
 - Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `app:resolveFolder`, `app:defaultFolder` and `pty:attach` and `update:get`.
 - One call that the preload makes at start and waits for: `app:home`. It returns the home folder from the operating system, not from the `HOME` variable. A shell can set `HOME` to a path style that Windows does not use.
-- Messages without an answer: `tabs:setOpen`, `app:openExternal`, `app:openFolder`, `badge:set`, `theme:menu`, `pty:write`, `pty:resize`, `pty:kill`, `windows:undock`, `windows:dock` and `windows:setTitle`.
-- Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal` and `update:available`.
+- Messages without an answer: `tabs:setOpen`, `app:openExternal`, `app:openFolder`, `badge:set`, `theme:menu`, `layout:menu`, `sessions:temporary`, `pty:write`, `pty:resize`, `pty:kill`, `windows:undock`, `windows:dock` and `windows:setTitle`.
+- Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `menu:newSession` and `update:available`.
 
 ## 6. Terminal lifecycle
 
