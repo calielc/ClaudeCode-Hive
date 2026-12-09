@@ -89,6 +89,14 @@ export type UsageForecast =
   | { kind: "runs-out"; msLeft: number }
   | { kind: "lasts"; percentAtReset: number };
 
+/** The words on the forecast label. A limit that is already reached says "Expired", and not "At risk". */
+export function forecastWord(forecast: UsageForecast): string {
+  if (forecast.kind === "runs-out") {
+    return forecast.msLeft === 0 ? "Expired" : "At risk";
+  }
+  return forecast.percentAtReset >= 85 ? "Tight" : "On track";
+}
+
 /** The length of a usage window in milliseconds, or null for a label that Hive does not know. */
 function windowLength(label: string): number | null {
   if (label === "5 hours") {

@@ -4,6 +4,7 @@ import type { UsageWindow } from "../shared/types.ts";
 import {
   addWorkTime,
   forecastUsage,
+  forecastWord,
   workTimeBetween,
 } from "./usage-forecast.ts";
 
@@ -656,4 +657,11 @@ describe("working time around the change to summer time in Amsterdam", () => {
       { kind: "lasts", percentAtReset: 56 },
     );
   });
+});
+
+test("the words on the label: a reached limit is Expired, a coming limit is At risk", () => {
+  assert.equal(forecastWord({ kind: "runs-out", msLeft: 0 }), "Expired");
+  assert.equal(forecastWord({ kind: "runs-out", msLeft: 60_000 }), "At risk");
+  assert.equal(forecastWord({ kind: "lasts", percentAtReset: 85 }), "Tight");
+  assert.equal(forecastWord({ kind: "lasts", percentAtReset: 84 }), "On track");
 });

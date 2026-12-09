@@ -87,6 +87,8 @@ interface Expected {
   kind: "runs-out" | "lasts";
   level: "green" | "yellow" | "red";
   tooltip: string;
+  /** The words on the label, when they differ from the words of the level. */
+  word?: string;
 }
 
 /** Checks the one label at the end of a row: attributes, tooltip, words and place. */
@@ -103,7 +105,10 @@ async function assertIcon(
   assert.equal(await icon.getAttribute("title"), expected.tooltip);
   assert.equal(await icon.getAttribute("aria-label"), expected.tooltip);
   assert.equal(await icon.getAttribute("role"), "img");
-  assert.equal(await icon.textContent(), LEVEL_WORDS[expected.level]);
+  assert.equal(
+    await icon.textContent(),
+    expected.word ?? LEVEL_WORDS[expected.level],
+  );
   // The label is the last cell of the row, after the reset countdown, in its own column.
   assert.equal(
     await usageRow.evaluate(
@@ -194,6 +199,7 @@ describe("the forecast label in the usage limits", () => {
       kind: "runs-out",
       level: "red",
       tooltip: `Limit reached ${WORK_WEEK_NOTE}`,
+      word: "Expired",
     });
     await assertNoForecastLine(hive);
   });
