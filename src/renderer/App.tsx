@@ -13,6 +13,7 @@ import {
 import { drawBadge } from "./badge";
 import { ContextMenu } from "./components/ContextMenu";
 import { PaneLayout, TopBar } from "./components/Panes";
+import { PluginsDialog } from "./components/PluginsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarSplitter } from "./components/SidebarSplitter";
 import { UndockedView } from "./components/UndockedView";
@@ -141,6 +142,7 @@ function MainView() {
         )}
       </main>
       <ContextMenu />
+      <PluginsDialog />
     </div>
   );
 }

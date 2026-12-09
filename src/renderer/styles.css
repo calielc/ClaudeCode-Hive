@@ -1326,3 +1326,148 @@ button {
     0 4px 0 var(--accent),
     0 2px 6px rgba(0, 0, 0, 0.3);
 }
+
+/* The plugin settings dialog. It has borders and no shadows, like the rest of the interface. */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(680px, 92vw);
+  max-height: 84vh;
+  padding: 18px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.modal h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.modal-note,
+.modal-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.modal-error {
+  margin: 0;
+  color: var(--waiting);
+}
+
+.plugins-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.plugins-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.plugins-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 14px;
+}
+
+.plugins-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plugins-all {
+  flex: 1;
+  font-weight: 500;
+}
+
+.plugins-line input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--bg-sunk);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.plugins-line input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.plugins-line input.invalid {
+  border-color: var(--waiting);
+}
+
+.plugins-remove {
+  width: 28px;
+  height: 28px;
+}
+
+.plugins-add,
+.modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-spacer {
+  flex: 1;
+}
+
+.modal-button {
+  height: 28px;
+  padding: 0 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.modal-button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.modal-button.primary {
+  color: var(--bg);
+  background: var(--select);
+  border-color: var(--select);
+}
+
+.modal-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.modal-link {
+  align-self: flex-start;
+  padding: 2px 0;
+  color: var(--accent);
+  background: none;
+  border: 0;
+}
+
+.modal-link:hover {
+  text-decoration: underline;
+}

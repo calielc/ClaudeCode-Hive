@@ -1,8 +1,14 @@
 import { execFile } from "node:child_process";
-import { appendFileSync, existsSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import type { OpenTabRef, PtyAttachOptions } from "@shared/types";
+import { dirname, join } from "node:path";
+import type { OpenTabRef, PluginEntry, PtyAttachOptions } from "@shared/types";
 import {
   app,
   BrowserWindow,
@@ -20,6 +26,14 @@ import { listBackground, readBackgroundDetail } from "./background";
 import { isAppUrl, isOpenable } from "./external-url";
 import { resolveFolder } from "./folder-path";
 import { hooksStatus, installHooks } from "./hooks";
+import {
+  checkPluginEntries,
+  ensurePluginConfig,
+  parsePluginEntries,
+  pluginConfigFile,
+  readPluginConfig,
+  serializePluginEntries,
+} from "./plugin-dirs";
 import { PtyManager } from "./pty";
 import { searchSessions } from "./search";
 import { scan } from "./sessions";
@@ -369,12 +383,27 @@ function registerIpc(): void {
   ipcMain.handle("update:get", () => updates?.available ?? null);
   ipcMain.handle("hooks:status", () => hooksStatus());
   ipcMain.handle("hooks:install", () => installHooks());
-  ipcMain.handle("dialog:pickFolder", async () => {
+  ipcMain.handle("dialog:pickFolder", async (_event, startIn?: unknown) => {
     const result = await dialog.showOpenDialog({
       properties: ["openDirectory"],
-      defaultPath: homedir(),
+      defaultPath: resolveFolder(startIn, homedir()) ?? homedir(),
     });
     return result.canceled ? null : result.filePaths[0];
+  });
+  ipcMain.handle("plugins:read", () => parsePluginEntries(readPluginConfig()));
+  ipcMain.handle("plugins:write", (_event, entries: unknown) => {
+    if (!isPluginEntries(entries)) {
+      throw new Error("The plugin settings have the wrong shape.");
+    }
+    const file = pluginConfigFile();
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, serializePluginEntries(entries));
+  });
+  ipcMain.handle("plugins:check", (_event, entries: unknown) =>
+    isPluginEntries(entries) ? checkPluginEntries(entries, homedir()) : [],
+  );
+  ipcMain.on("plugins:openFile", () => {
+    void shell.openPath(ensurePluginConfig());
   });
   ipcMain.on("app:openExternal", (_event, url: string) => openExternal(url));
   // Only a folder opens. A file path could start a program.
@@ -496,6 +525,20 @@ if (process.env.HIVE_SCREENSHOT) {
   app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 }
 
+function isPluginEntries(value: unknown): value is PluginEntry[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        typeof entry === "object" &&
+        entry !== null &&
+        typeof entry.folder === "string" &&
+        Array.isArray(entry.plugins) &&
+        entry.plugins.every((path: unknown) => typeof path === "string"),
+    )
+  );
+}
+
 /** The application menu. The page sends the theme names and the current one, and the menu shows them as a Theme menu. */
 function sendNewSession(temporary: boolean): void {
   for (const window of mainWindows) {
@@ -569,6 +612,23 @@ function buildMenu(): void {
             }
           },
         })),
+      },
+      {
+        label: "Plugins",
+        submenu: [
+          {
+            label: "Plugin Directories…",
+            click: () => {
+              const target =
+                BrowserWindow.getFocusedWindow() ?? [...mainWindows][0];
+              target?.webContents.send("plugins:edit");
+            },
+          },
+          {
+            label: "Open plugins.json",
+            click: () => void shell.openPath(ensurePluginConfig()),
+          },
+        ],
       },
       { role: "windowMenu" },
     ]),

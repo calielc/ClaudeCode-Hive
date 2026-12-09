@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { PtyAttachOptions, PtyAttachResult, PtyExit } from "@shared/types";
 import * as nodePty from "node-pty";
+import { pluginDirsFor, pluginFlags, readPluginConfig } from "./plugin-dirs";
 import { withoutSessionMarkers } from "./pty-env";
 
 /**
@@ -43,11 +44,17 @@ interface Running {
 }
 
 /** The command a session runs. `HIVE_PTY_COMMAND` replaces it, so tests do not start Claude. `{id}` in it becomes the session id. */
-export function sessionCommand(id: string, resume: boolean): string {
+export function sessionCommand(
+  id: string,
+  resume: boolean,
+  pluginDirs: string[] = [],
+): string {
   if (process.env.HIVE_PTY_COMMAND) {
     return process.env.HIVE_PTY_COMMAND.replaceAll("{id}", id);
   }
-  return resume ? `claude --resume ${id}` : `claude --session-id ${id}`;
+  const flags = pluginFlags(pluginDirs, process.platform === "win32");
+  const base = resume ? `claude --resume ${id}` : `claude --session-id ${id}`;
+  return flags ? `${base} ${flags}` : base;
 }
 
 /** Runs the Claude Code processes, one per session. A process lives until its tab closes, also while no window shows it. */
@@ -71,7 +78,13 @@ export class PtyManager {
 
   private start(id: string, options: PtyAttachOptions): void {
     ensureSpawnHelper();
-    const command = sessionCommand(id, options.resume);
+    // The file is read at each start, so an edit applies to the next session without a restart of Hive.
+    const pluginDirs = pluginDirsFor(
+      readPluginConfig(),
+      options.folder,
+      homedir(),
+    );
+    const command = sessionCommand(id, options.resume, pluginDirs);
     // `claude` can be a shell function in the user's setup, so run it through a login shell.
     const isWindows = process.platform === "win32";
     const shell = isWindows

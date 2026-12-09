@@ -34,6 +34,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/main/agent-transcript.ts`: turns the file of an agent into readable items. It also finds the last model and tells if the agent is done.
 - `src/main/paths.ts`: the Claude folder, the project folder name rule and the repository name.
 - `src/main/search.ts`, `search.worker.ts`, `search-core.ts`, `fold-search.ts`: full text search in a worker thread.
+- `src/main/plugin-dirs.ts`: reads `~/.claude-sessions/plugins.json`, finds the plugin directories of a folder, builds the quoted `--plugin-dir` flags, and reads, writes and checks the lines of the settings dialog. `pty.ts` reads it at each session start.
 - `src/main/pty.ts`: the Claude processes, the output buffer and the batching.
 - `src/main/status.ts`: watches the status files and reads the usage.
 - `src/main/hooks.ts` and `hooks-settings.ts` with `scripts/hook.cjs` and `scripts/statusline-tap.cjs`: the hook installer and the two scripts that it installs.
@@ -49,7 +50,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/renderer/font-size.ts`: the limits of the font size, and the rule that turns wheel movement into steps, with one named notch for each kind of input (wheel, macOS wheel and pinch). `main.tsx` listens for Ctrl and the wheel in every window, and it tracks whether a real Control key is held to tell a pinch from a wheel, and `applyFontSize` in `terminals.ts` gives all terminals the size.
 - `src/renderer/session-persist.ts`: saves and restores the open tabs across a page reload.
 - `src/renderer/badge.ts`: draws the badge image for the number of waiting sessions.
-- `src/renderer/components/`: `Sidebar`, `SidebarSplitter` (the width of the left panel), `Panes` (top bar, tabs, panes, splitters), `AgentView` (agent and shell list, agent transcript and shell output), `ContextMenu`, `UndockedView`, `reorder` and `a11y`.
+- `src/renderer/components/`: `Sidebar`, `SidebarSplitter` (the width of the left panel), `Panes` (top bar, tabs, panes, splitters), `AgentView` (agent and shell list, agent transcript and shell output), `ContextMenu`, `PluginsDialog` (the plugin settings), `UndockedView`, `reorder` and `a11y`.
 - `src/renderer/themes.ts`, `format.ts`, `shortcuts.ts` and `styles.css`: themes and tag colors, formatting, keys and styles.
 - `e2e/`: the end-to-end tests. `app.ts` starts Hive, `fixture.ts` makes the fake sessions, and `fake-claude.cjs` replaces the `claude` command. See section 12.3.
 - `docs/images/`: the pictures of the documentation. `npm run screenshots` takes them with `e2e/screenshots.ts`. The script starts the real app on a made-up home folder with demo sessions, agents and usage numbers. `e2e/demo-claude.cjs` draws the demo terminals. See section 12.4.
@@ -78,10 +79,10 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 
 ## 5. IPC
 
-- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `app:resolveFolder`, `app:defaultFolder` and `pty:attach` and `update:get`.
+- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `app:resolveFolder`, `app:defaultFolder` and `pty:attach` and `update:get`.
 - One call that the preload makes at start and waits for: `app:home`. It returns the home folder from the operating system, not from the `HOME` variable. A shell can set `HOME` to a path style that Windows does not use.
-- Messages without an answer: `tabs:setOpen`, `app:openExternal`, `app:openFolder`, `badge:set`, `theme:menu`, `layout:menu`, `sessions:temporary`, `pty:write`, `pty:resize`, `pty:kill`, `windows:undock`, `windows:dock` and `windows:setTitle`.
-- Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `menu:newSession` and `update:available`.
+- Messages without an answer: `tabs:setOpen`, `app:openExternal`, `app:openFolder`, `plugins:openFile`, `badge:set`, `theme:menu`, `layout:menu`, `sessions:temporary`, `pty:write`, `pty:resize`, `pty:kill`, `windows:undock`, `windows:dock` and `windows:setTitle`.
+- Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `menu:newSession`, `plugins:edit` and `update:available`.
 
 ## 6. Terminal lifecycle
 

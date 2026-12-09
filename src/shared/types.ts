@@ -122,6 +122,18 @@ export interface UpdateInfo {
   url: string;
 }
 
+/** One line of the plugin settings: a folder, or `*` for every folder, and the plugin directories that sessions there load. */
+export interface PluginEntry {
+  folder: string;
+  plugins: string[];
+}
+
+/** Whether the paths of a {@link PluginEntry} exist. `pluginsOk` has one value for each plugin path. */
+export interface PluginEntryCheck {
+  folderOk: boolean;
+  pluginsOk: boolean[];
+}
+
 /** The API the preload script puts on `window.hive`. */
 export interface HiveApi {
   platform: string;
@@ -135,7 +147,8 @@ export interface HiveApi {
   readUsage(): Promise<UsageSnapshot | null>;
   hooksStatus(): Promise<HooksStatus>;
   installHooks(): Promise<HooksStatus>;
-  pickFolder(): Promise<string | null>;
+  /** The folder picker of the system. It opens in `startIn` when that is a folder, and otherwise in the home folder. */
+  pickFolder(startIn?: string): Promise<string | null>;
   /** Marks a new session as temporary: Hive deletes its history when its process ends. */
   markTemporary(folder: string, id: string): void;
   /** The folder of a path that the user typed, or null when it is not a folder. `~` means the home folder. */
@@ -191,6 +204,18 @@ export interface HiveApi {
   onSetLayout(listener: (layout: string) => void): () => void;
   /** A new session chosen in the File menu. */
   onNewSession(listener: (temporary: boolean) => void): () => void;
+  plugins: {
+    /** The plugin directories for each folder, from `~/.claude-sessions/plugins.json`. */
+    read(): Promise<PluginEntry[]>;
+    /** Saves the plugin directories to the JSON file. */
+    write(entries: PluginEntry[]): Promise<void>;
+    /** Tells for each entry which paths exist. */
+    check(entries: PluginEntry[]): Promise<PluginEntryCheck[]>;
+    /** Opens the JSON file in the editor of the system. */
+    openFile(): void;
+    /** The menu asks for the plugin settings. */
+    onEdit(listener: () => void): () => void;
+  };
   update: {
     /** The newer release that the last check found, or null. */
     get(): Promise<UpdateInfo | null>;
