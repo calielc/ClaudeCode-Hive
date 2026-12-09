@@ -67,6 +67,19 @@ The picture shows the transcript of the agent "Find the QR login code". The term
 - **Color themes.** Six terminal themes exist: Tokyo Night (default), Dracula, Nord, Gruvbox Dark, Solarized Dark and Paper (light). The Theme menu in the menu bar selects a theme. A mark shows the current theme. Hive saves the choice. It applies to all open terminals at once.
 - **Links.** A click on a web address in the terminal opens it in the default browser of the system. This works for addresses that wrap over several lines. It also works for links that a program marks itself (OSC 8). Only `http`, `https` and `mailto` links open. A link never opens a window of the app.
 
+### Plugins for each folder
+
+Sessions can load Claude Code plugins, and the plugins can differ for each folder. The menu "Plugins", "Plugin Directories…" opens a dialog. It lists the folders, and each folder lists its plugin directories. Each path has a field and a "Browse…" button for the folder picker. "+ Add folder" adds a folder and "+ Add plugin directory" adds a path to it. "+ All folders" adds a line for the plugins that every folder loads. A cross removes a line. A path that does not exist has a red border. "Save" writes the file, "Cancel" and Escape drop the changes, and "Open the JSON file" opens the file in your editor. The menu item "Open plugins.json" does the same.
+
+The file is `~/.claude-sessions/plugins.json`, and you can also edit it by hand. Each key is a folder path (`~` is the home folder), or `*` for every folder. Each value is a list of plugin directories or `.zip` files:
+
+    {
+      "*": ["~/plugins/always"],
+      "~/code/shop": ["~/plugins/shop", "~/plugins/shared"]
+    }
+
+A key applies to its folder and to every folder inside it. The `*` entries come first, then the more specific keys. A relative plugin path starts in the folder of its key. A path that does not exist is left out, and a file that is not valid JSON counts as empty, so a typo never stops a session. Hive reads the file each time it starts a session, and adds `--plugin-dir <path>` for each entry to `claude --session-id` and `claude --resume`. A running session keeps the plugins that it started with. The dialog writes the file without comments or a custom order, so a hand-made layout is lost on save.
+
 ## 4. Placement rules
 
 These rules are the most important behavior. Pure functions in `src/renderer/panes.ts` implement them. Tests cover them.
