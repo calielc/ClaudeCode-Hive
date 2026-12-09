@@ -134,6 +134,19 @@ export interface PluginEntryCheck {
   pluginsOk: boolean[];
 }
 
+/** A reminder to come back to a session. It lives until the user opens it, snoozes it or dismisses it. */
+export interface Reminder {
+  /** The id of the session. A session has at most one reminder. */
+  id: string;
+  /** The folder of the session, so a closed session can be resumed. */
+  folder: string;
+  title: string;
+  /** Milliseconds since 1970 when the reminder is due. */
+  at: number;
+  /** Set when the reminder was due and Hive told the user. It stays until the user reacts. */
+  firedAt?: number;
+}
+
 /** The API the preload script puts on `window.hive`. */
 export interface HiveApi {
   platform: string;
@@ -144,6 +157,8 @@ export interface HiveApi {
   defaultFolder(): Promise<string>;
   scan(folder: string, open: OpenTabRef[]): Promise<ScanResult>;
   search(folder: string, text: string): Promise<string[]>;
+  /** Asks the user to confirm, then deletes a closed session from the disk. Gives true when it deleted. */
+  deleteSession(folder: string, id: string, title: string): Promise<boolean>;
   readUsage(): Promise<UsageSnapshot | null>;
   hooksStatus(): Promise<HooksStatus>;
   installHooks(): Promise<HooksStatus>;
@@ -215,6 +230,20 @@ export interface HiveApi {
     openFile(): void;
     /** The menu asks for the plugin settings. */
     onEdit(listener: () => void): () => void;
+  };
+  reminders: {
+    /** All reminders, the coming ones and the ones that fired. */
+    list(): Promise<Reminder[]>;
+    /** Sets the reminder of a session. A session that has one gets the new time. */
+    set(reminder: Omit<Reminder, "firedAt">): Promise<void>;
+    /** Removes the reminder of a session. */
+    remove(id: string): Promise<void>;
+    /** The list changed, because a reminder was set, removed or fired. */
+    onChange(listener: (reminders: Reminder[]) => void): () => void;
+    /** The user clicked the system notification of a reminder. */
+    onOpen(
+      listener: (reminder: Pick<Reminder, "id" | "folder" | "title">) => void,
+    ): () => void;
   };
   update: {
     /** The newer release that the last check found, or null. */

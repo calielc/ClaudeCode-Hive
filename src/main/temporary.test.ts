@@ -10,7 +10,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { claudeDirectory, hiveDirectory, projectDirectory } from "./paths.ts";
-import { forgetTemporary, markTemporary, sweepTemporary } from "./temporary.ts";
+import {
+  eraseSession,
+  forgetTemporary,
+  markTemporary,
+  sweepTemporary,
+} from "./temporary.ts";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -86,4 +91,17 @@ test("the sweep leaves the sessions of a Hive that runs", () => {
   );
   sweepTemporary(temp);
   assert.deepEqual(files(ID).filter(existsSync), []);
+});
+
+test("eraseSession deletes every file of one session and no other", () => {
+  const { temp, files } = setup();
+  write([...files(ID), ...files(OTHER)]);
+  assert.equal(eraseSession(FOLDER, ID, temp), true);
+  for (const path of files(ID)) {
+    assert.equal(existsSync(path), false, path);
+  }
+  for (const path of files(OTHER)) {
+    assert.equal(existsSync(path), true, path);
+  }
+  assert.equal(eraseSession(FOLDER, "../../etc", temp), false);
 });

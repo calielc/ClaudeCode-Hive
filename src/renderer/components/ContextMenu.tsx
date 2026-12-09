@@ -1,5 +1,20 @@
-import { useEffect } from "react";
-import { activateTab, closeTab, dock, setTag, undock } from "../actions";
+import { useEffect, useState } from "react";
+import {
+  activateTab,
+  closeTab,
+  deleteSession,
+  dock,
+  removeReminder,
+  setReminder,
+  setTag,
+  undock,
+} from "../actions";
+import {
+  formatReminder,
+  PRESETS,
+  parseLocalInput,
+  toLocalInput,
+} from "../reminder-time";
 import { setState, useStore } from "../state";
 import { TAGS } from "../themes";
 
@@ -9,6 +24,13 @@ export function ContextMenu() {
   const tabs = useStore((state) => state.tabs);
   const detached = useStore((state) => state.detached);
   const tags = useStore((state) => state.tags);
+  const pending = useStore((state) =>
+    state.reminders.find(
+      (item) => item.id === state.contextMenu?.sessionId && !item.firedAt,
+    ),
+  );
+  // The field for a time of your own, shown after "Pick a time…". Null while it is hidden.
+  const [custom, setCustom] = useState<string | null>(null);
 
   useEffect(() => {
     if (!menu) {
@@ -28,6 +50,9 @@ export function ContextMenu() {
     };
   }, [menu]);
 
+  // A new menu starts without the field for a time.
+  useEffect(() => setCustom(null), [menu]);
+
   if (!menu) {
     return null;
   }
@@ -39,7 +64,7 @@ export function ContextMenu() {
     action();
   };
   const left = Math.min(menu.x, window.innerWidth - 220);
-  const top = Math.min(menu.y, window.innerHeight - 200);
+  const top = Math.min(menu.y, window.innerHeight - 420);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: A pointer-only surface. The keys have their own handlers elsewhere.
@@ -77,6 +102,77 @@ export function ContextMenu() {
           >
             No colour
           </button>
+        )}
+        <div className="menu-separator" />
+        <div className="menu-label">
+          {pending
+            ? `Reminder at ${formatReminder(pending.at, Date.now())}`
+            : "Remind me"}
+        </div>
+        {PRESETS.map((preset) => (
+          <button
+            type="button"
+            key={preset.id}
+            className="menu-item"
+            onClick={run(() =>
+              setReminder(menu.sessionId, preset.at(Date.now())),
+            )}
+          >
+            {preset.label}
+          </button>
+        ))}
+        {custom === null ? (
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => setCustom(toLocalInput(Date.now() + 3_600_000))}
+          >
+            Pick a time…
+          </button>
+        ) : (
+          <div className="menu-custom">
+            <input
+              type="datetime-local"
+              aria-label="Reminder time"
+              value={custom}
+              min={toLocalInput(Date.now())}
+              onChange={(event) => setCustom(event.target.value)}
+            />
+            <button
+              type="button"
+              className="menu-item"
+              disabled={parseLocalInput(custom) === null}
+              onClick={run(() => {
+                const at = parseLocalInput(custom);
+                if (at !== null) {
+                  setReminder(menu.sessionId, at);
+                }
+              })}
+            >
+              Set reminder
+            </button>
+          </div>
+        )}
+        {pending && (
+          <button
+            type="button"
+            className="menu-item"
+            onClick={run(() => removeReminder(menu.sessionId))}
+          >
+            Cancel reminder
+          </button>
+        )}
+        {!tab && (
+          <>
+            <div className="menu-separator" />
+            <button
+              type="button"
+              className="menu-item danger"
+              onClick={run(() => void deleteSession(menu.sessionId))}
+            >
+              Delete session…
+            </button>
+          </>
         )}
         {tab && (
           <>

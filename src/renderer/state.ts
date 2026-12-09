@@ -1,5 +1,6 @@
 import type {
   HooksStatus,
+  Reminder,
   SessionInfo,
   UpdateInfo,
   UsageSnapshot,
@@ -52,6 +53,8 @@ export interface State extends PaneState {
   /** Where a dragged tab would land: before or after this tab. */
   tabDrop: { id: string; after: boolean } | null;
   contextMenu: ContextMenuState | null;
+  /** The reminders to come back to a session. The main process keeps them in a file. */
+  reminders: Reminder[];
 }
 
 const STORAGE_KEY = "hive.settings.v1";
@@ -109,6 +112,7 @@ export function createInitialState(): State {
     agentViews: {},
     tabDrop: null,
     contextMenu: null,
+    reminders: [],
   };
 }
 

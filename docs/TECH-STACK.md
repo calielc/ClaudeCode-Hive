@@ -35,6 +35,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/main/paths.ts`: the Claude folder, the project folder name rule and the repository name.
 - `src/main/search.ts`, `search.worker.ts`, `search-core.ts`, `fold-search.ts`: full text search in a worker thread.
 - `src/main/plugin-dirs.ts`: reads `~/.claude-sessions/plugins.json`, finds the plugin directories of a folder, builds the quoted `--plugin-dir` flags, and reads, writes and checks the lines of the settings dialog. `pty.ts` reads it at each session start.
+- `src/main/reminders.ts`: the reminders. Pure rules (parse, set, remove, find the due ones) and `ReminderStore`, which keeps them in `~/.claude-sessions/reminders.json` and checks every 15 seconds (`HIVE_REMINDER_TICK_MS` changes it). A reminder in the past fires at once, so one that came due while Hive was closed fires at the next start.
 - `src/main/pty.ts`: the Claude processes, the output buffer and the batching.
 - `src/main/status.ts`: watches the status files and reads the usage.
 - `src/main/hooks.ts` and `hooks-settings.ts` with `scripts/hook.cjs` and `scripts/statusline-tap.cjs`: the hook installer and the two scripts that it installs.
@@ -50,7 +51,8 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/renderer/font-size.ts`: the limits of the font size, and the rule that turns wheel movement into steps, with one named notch for each kind of input (wheel, macOS wheel and pinch). `main.tsx` listens for Ctrl and the wheel in every window, and it tracks whether a real Control key is held to tell a pinch from a wheel, and `applyFontSize` in `terminals.ts` gives all terminals the size.
 - `src/renderer/session-persist.ts`: saves and restores the open tabs across a page reload.
 - `src/renderer/badge.ts`: draws the badge image for the number of waiting sessions.
-- `src/renderer/components/`: `Sidebar`, `SidebarSplitter` (the width of the left panel), `Panes` (top bar, tabs, panes, splitters), `AgentView` (agent and shell list, agent transcript and shell output), `ContextMenu`, `PluginsDialog` (the plugin settings), `UndockedView`, `reorder` and `a11y`.
+- `src/renderer/components/`: `Sidebar`, `SidebarSplitter` (the width of the left panel), `Panes` (top bar, tabs, panes, splitters), `AgentView` (agent and shell list, agent transcript and shell output), `ContextMenu`, `Toasts` (the reminders that fired), `PluginsDialog` (the plugin settings), `UndockedView`, `reorder` and `a11y`.
+- `src/renderer/reminder-time.ts`: the presets, tomorrow morning and the text of a reminder time.
 - `src/renderer/themes.ts`, `format.ts`, `shortcuts.ts` and `styles.css`: themes and tag colors, formatting, keys and styles.
 - `e2e/`: the end-to-end tests. `app.ts` starts Hive, `fixture.ts` makes the fake sessions, and `fake-claude.cjs` replaces the `claude` command. See section 12.3.
 - `docs/images/`: the pictures of the documentation. `npm run screenshots` takes them with `e2e/screenshots.ts`. The script starts the real app on a made-up home folder with demo sessions, agents and usage numbers. `e2e/demo-claude.cjs` draws the demo terminals. See section 12.4.
@@ -75,14 +77,15 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - State of a session: `~/.claude-sessions/status/<session-id>.json` with `{"state":"working|waiting|ready","ts":...}`. The hooks write it. For a waiting session, the file also holds the `message` and the `type` of the question.
 - Usage: `~/.claude-sessions/usage.json` with `five_hour`, `seven_day` (`used_percentage` and `resets_at` in seconds) and `model_scoped`. The status line wrapper writes it.
 - Settings of Hive: the `localStorage` key `hive.settings.v1` holds the selected folder, the layout, the theme, the font size, the tags, the divider positions whether the left panel is hidden and the version whose update notice the user closed.
+- Reminders: `~/.claude-sessions/reminders.json` is a list of `{id, folder, title, at, firedAt?}`. `firedAt` marks a reminder that fired and waits for the user.
 - Open tabs: the `sessionStorage` key `hive.session.v1` holds the tabs, their order, the undocked tabs, the pane contents and the selected pane. It survives a page reload. It is gone after the window closes.
 
 ## 5. IPC
 
-- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `app:resolveFolder`, `app:defaultFolder` and `pty:attach` and `update:get`.
+- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `reminders:list`, `reminders:set`, `reminders:remove`, `sessions:delete`, `app:resolveFolder`, `app:defaultFolder` and `pty:attach` and `update:get`.
 - One call that the preload makes at start and waits for: `app:home`. It returns the home folder from the operating system, not from the `HOME` variable. A shell can set `HOME` to a path style that Windows does not use.
 - Messages without an answer: `tabs:setOpen`, `app:openExternal`, `app:openFolder`, `plugins:openFile`, `badge:set`, `theme:menu`, `layout:menu`, `sessions:temporary`, `pty:write`, `pty:resize`, `pty:kill`, `windows:undock`, `windows:dock` and `windows:setTitle`.
-- Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `menu:newSession`, `plugins:edit` and `update:available`.
+- Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `menu:newSession`, `plugins:edit`, `reminders:changed`, `reminders:open` and `update:available`.
 
 ## 6. Terminal lifecycle
 

@@ -24,6 +24,7 @@ export interface HiveState {
   fontSize: number;
   update: { version: string; url: string } | null;
   dismissedUpdate: string;
+  reminders: { id: string; title: string; at: number; firedAt?: number }[];
 }
 
 /** A running Hive with a fixture, and a few helpers to read it. */
