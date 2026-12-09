@@ -16,6 +16,7 @@ import { PaneLayout, TopBar } from "./components/Panes";
 import { PluginsDialog } from "./components/PluginsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarSplitter } from "./components/SidebarSplitter";
+import { Toasts } from "./components/Toasts";
 import { UndockedView } from "./components/UndockedView";
 import type { LayoutMode } from "./panes";
 import { shortcutFor } from "./shortcuts";
@@ -143,6 +144,7 @@ function MainView() {
       </main>
       <ContextMenu />
       <PluginsDialog />
+      <Toasts />
     </div>
   );
 }

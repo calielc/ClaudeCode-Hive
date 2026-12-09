@@ -30,7 +30,7 @@ From the top: the folder field and the search field, the counts of working, wait
 - **Card content.** A card shows the state cell, the name and the age. It shows a chip for the repository (the folder that holds `.git`), a chip for the branch, and a chip for the model, for example "Sonnet 5.5". The three chips are on one line. Then the card shows the agent list (see section 3) and the last prompt in two lines.
 - **Card marks.** A window icon marks a session in its own window. A light ring (bone color) marks the selected card. A thin amber or red border marks a session that works or waits.
 - **State cells.** The state of a session is a hexagon, a cell of the hive. It appears the same on cards, tabs, rows, agents and the counts. An amber cell that pulses means working. A red cell that swells means waiting for you. A quiet green cell means ready. The color is not the only cue: a working cell has a hole, a waiting cell has a light center, and a ready cell is solid. Each cell has a text label for screen readers and for the pointer ("Working", "Waiting for you", "Ready"). With reduced motion set in the system, the cells do not move.
-- **Right-click menu.** The menu sets the color of every session. For an open session, it also has these items: go to tab, undock or dock, close tab (for a session in its own window, it closes the window and the session).
+- **Right-click menu.** The menu sets the color of every session, and it sets a reminder (see section 7a). For an open session, it also has these items: go to tab, undock or dock, close tab (for a session in its own window, it closes the window and the session). For a closed session, it has "Delete session…". Hive asks first, then it deletes the transcript, the sub-agent files and the other files of the session from the disk. You cannot undo it.
 - **Usage footer.** See section 8.
 
 With the left panel hidden, the panes use the full width. The picture shows four sessions in the grid layout. Each session has its own color tag.
@@ -115,6 +115,12 @@ Eight colors mark sessions: red, orange, yellow, green, teal, blue, purple and p
 - A tray icon opens Hive with a click. Its tooltip shows how many open sessions wait for you. A red badge on the taskbar icon (Windows) and the badge of the dock icon (macOS) show the same number.
 - Sessions that run outside Hive do not notify.
 - The state comes from the hooks. Section 8 of `docs/TECH-STACK.md` describes them.
+
+## 7a. Reminders
+
+A reminder brings you back to a session that you paused. Right-click an open or a closed session and choose a time under "Remind me": in 30 minutes, in 1 hour, in 3 hours, tomorrow morning (09:00), or "Pick a time…" for a date and time of your own. A session has one reminder, and a new time replaces it. "Cancel reminder" removes it. A card or row with a reminder shows the time with an alarm mark.
+
+When the time comes, Hive does not change the focus. A toast shows in the corner of the window, and it does not take the keyboard. It has "Open", "Snooze 30 min" and a close button. "Open" opens the session, and it resumes a closed session in its own folder. A system notification also shows when no Hive window has the focus, and a click on it brings Hive forward and opens the session. A toast stays until you react. A reminder that came due while Hive was closed shows at the next start. Hive keeps the reminders in `~/.claude-sessions/reminders.json`.
 
 ## 8. Usage limits
 

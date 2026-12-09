@@ -8,7 +8,12 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { OpenTabRef, PluginEntry, PtyAttachOptions } from "@shared/types";
+import type {
+  OpenTabRef,
+  PluginEntry,
+  PtyAttachOptions,
+  Reminder,
+} from "@shared/types";
 import {
   app,
   BrowserWindow,
@@ -35,11 +40,13 @@ import {
   serializePluginEntries,
 } from "./plugin-dirs";
 import { PtyManager } from "./pty";
+import { isReminderInput, ReminderStore } from "./reminders";
 import { searchSessions } from "./search";
 import { scan } from "./sessions";
 import { listShells, readShellOutput } from "./shells";
 import { readUsage, readWaitingInfo, StatusMonitor } from "./status";
 import {
+  eraseSession,
   forgetOwnTemporary,
   forgetTemporary,
   markTemporary,
@@ -279,6 +286,44 @@ function notify(id: string, body: string, permission = false): void {
   notification.show();
 }
 
+// A reminder never moves the focus. The page shows a toast, and a system notification adds to it when no Hive window
+// is in front. A click on the notification brings Hive forward, because the user asked for that.
+function notifyReminder(reminder: Reminder): void {
+  if (
+    BrowserWindow.getAllWindows().some((window) => window.isFocused()) ||
+    !Notification.isSupported()
+  ) {
+    return;
+  }
+  const notification = new Notification({
+    title: reminder.title,
+    body: "Time to come back to this session",
+  });
+  liveToasts.add(notification);
+  notification.on("click", () => {
+    const window = [...mainWindows][0] ?? createMainWindow();
+    window.show();
+    window.focus();
+    broadcast("reminders:open", {
+      id: reminder.id,
+      folder: reminder.folder,
+      title: reminder.title,
+    });
+  });
+  notification.on("close", () => liveToasts.delete(notification));
+  notification.show();
+}
+
+const reminders = new ReminderStore(
+  (fired) => {
+    for (const reminder of fired) {
+      notifyReminder(reminder);
+    }
+  },
+  (list) => broadcast("reminders:changed", list),
+  Number(process.env.HIVE_REMINDER_TICK_MS) || 15_000,
+);
+
 const monitor = new StatusMonitor((id, previous, next) => {
   if (next === "waiting" && previous !== "waiting") {
     void readWaitingInfo(id).then((info) =>
@@ -414,6 +459,48 @@ function registerIpc(): void {
       statSync(path).isDirectory()
     ) {
       void shell.openPath(path);
+    }
+  });
+  ipcMain.handle(
+    "sessions:delete",
+    async (event, folder: string, id: string, title: string) => {
+      // A session with a running process is open in a tab, so only a closed session can go.
+      if (typeof folder !== "string" || typeof id !== "string") {
+        return false;
+      }
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const options = {
+        type: "warning" as const,
+        buttons: ["Delete", "Cancel"],
+        defaultId: 1,
+        cancelId: 1,
+        message: `Delete "${String(title).slice(0, 80)}"?`,
+        detail:
+          "This removes the transcript of the session from your disk. You cannot undo it.",
+      };
+      const answer = window
+        ? await dialog.showMessageBox(window, options)
+        : await dialog.showMessageBox(options);
+      if (answer.response !== 0) {
+        return false;
+      }
+      const deleted = eraseSession(folder, id);
+      if (deleted) {
+        reminders.remove(id);
+      }
+      return deleted;
+    },
+  );
+  ipcMain.handle("reminders:list", () => reminders.all());
+  ipcMain.handle("reminders:set", (_event, reminder: unknown) => {
+    if (!isReminderInput(reminder)) {
+      throw new Error("The reminder has the wrong shape.");
+    }
+    reminders.set(reminder);
+  });
+  ipcMain.handle("reminders:remove", (_event, id: unknown) => {
+    if (typeof id === "string") {
+      reminders.remove(id);
     }
   });
   ipcMain.on("tabs:setOpen", (_event, tabs: OpenTabRef[]) => {
@@ -655,6 +742,7 @@ void app.whenReady().then(() => {
   const window = createMainWindow();
   void screenshotMode(window);
   monitor.start();
+  reminders.start();
   startUpdateChecks();
 
   app.on("activate", () => {

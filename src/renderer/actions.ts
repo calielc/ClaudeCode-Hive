@@ -1,4 +1,4 @@
-import type { OpenTabRef, SessionInfo } from "@shared/types";
+import type { OpenTabRef, Reminder, SessionInfo } from "@shared/types";
 import { clampFontSize } from "./font-size";
 import {
   activate as activatePane,
@@ -94,6 +94,66 @@ export function openSession(session: SessionInfo): void {
     title: session.title,
     resume: true,
   });
+}
+
+/** Opens the session of a reminder. A session that is open comes forward, and a closed one resumes in its own folder. */
+export function openReminderSession(
+  reminder: Pick<Reminder, "id" | "folder" | "title">,
+): void {
+  if (getState().tabs.some((tab) => tab.id === reminder.id)) {
+    activateTab(reminder.id);
+    return;
+  }
+  openTab({
+    id: reminder.id,
+    folder: reminder.folder,
+    title: reminder.title,
+    resume: true,
+  });
+}
+
+/** A click on a reminder that fired: opens its session and drops the reminder. */
+export function openReminder(reminder: Reminder): void {
+  openReminderSession(reminder);
+  void hive().reminders.remove(reminder.id);
+}
+
+/** Sets a reminder for a session that is open or closed. Its folder and name come from the tab or the list. */
+export function setReminder(sessionId: string, at: number): void {
+  const { tabs, openSessions, sessions, selectedFolder } = getState();
+  const tab = tabs.find((item) => item.id === sessionId);
+  const info = [...openSessions, ...sessions].find(
+    (item) => item.id === sessionId,
+  );
+  void hive().reminders.set({
+    id: sessionId,
+    folder: tab?.folder ?? selectedFolder,
+    title: info?.title ?? tab?.title ?? "Session",
+    at,
+  });
+}
+
+/** Deletes a closed session after the main process asks the user. The list refreshes at once. */
+export async function deleteSession(sessionId: string): Promise<void> {
+  const { tabs, sessions, selectedFolder } = getState();
+  if (tabs.some((tab) => tab.id === sessionId)) {
+    return;
+  }
+  const info = sessions.find((item) => item.id === sessionId);
+  const deleted = await hive().deleteSession(
+    selectedFolder,
+    sessionId,
+    info?.title ?? "this session",
+  );
+  if (deleted) {
+    setState((current) => ({
+      sessions: current.sessions.filter((item) => item.id !== sessionId),
+    }));
+  }
+}
+
+export function removeReminder(sessionId: string): void {
+  void hive().reminders.remove(sessionId);
 }
 
 function openTab(tab: Tab): void {
@@ -457,6 +517,14 @@ export async function startMainWindow(): Promise<void> {
     .update.get()
     .then((update) => setState({ update }));
   hive().update.onAvailable((update) => setState({ update }));
+  void hive()
+    .reminders.list()
+    .then((reminders) => setState({ reminders }));
+  hive().reminders.onChange((reminders) => setState({ reminders }));
+  hive().reminders.onOpen((reminder) => {
+    openReminderSession(reminder);
+    removeReminder(reminder.id);
+  });
   void refresh();
   void refreshUsage();
   void refreshHooks();

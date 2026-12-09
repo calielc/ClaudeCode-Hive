@@ -20,6 +20,7 @@ import {
   relativeAge,
   shortModelName,
 } from "../format";
+import { formatReminder } from "../reminder-time";
 import { setState, useStore } from "../state";
 import { tagColor } from "../themes";
 import { usageColor } from "../usage-color";
@@ -361,8 +362,25 @@ function SessionRow({
         <span className="row-title">{session.title}</span>
         {note && <span className="row-note">{note}</span>}
       </div>
+      <ReminderMark id={session.id} now={now} />
       <span className="age">{relativeAge(session.modified, now)}</span>
     </div>
+  );
+}
+
+/** The time of the reminder that waits for a session. It shows nothing when the session has none. */
+function ReminderMark({ id, now }: { id: string; now: number }) {
+  const reminder = useStore((state) =>
+    state.reminders.find((item) => item.id === id && !item.firedAt),
+  );
+  if (!reminder) {
+    return null;
+  }
+  const text = formatReminder(reminder.at, now);
+  return (
+    <span className="reminder-mark" title={`Reminder at ${text}`}>
+      ⏰ {text}
+    </span>
   );
 }
 
@@ -406,6 +424,7 @@ function SessionCard({ session, now }: { session: SessionInfo; now: number }) {
             ▣
           </span>
         )}
+        <ReminderMark id={session.id} now={now} />
         <span className="age">{relativeAge(session.modified, now)}</span>
       </div>
       <div className="chips">
