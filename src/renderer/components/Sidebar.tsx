@@ -23,7 +23,11 @@ import {
 import { setState, useStore } from "../state";
 import { tagColor } from "../themes";
 import { usageColor } from "../usage-color";
-import { forecastUsage, type UsageForecast } from "../usage-forecast";
+import {
+  forecastUsage,
+  forecastWord,
+  type UsageForecast,
+} from "../usage-forecast";
 import { AgentList } from "./AgentView";
 import { pressable } from "./a11y";
 import { reorderProps } from "./reorder";
@@ -484,13 +488,6 @@ function forecastLevel(forecast: UsageForecast): "red" | "yellow" | "green" {
   return forecast.percentAtReset >= 85 ? "yellow" : "green";
 }
 
-/** The words on the forecast label. The color alone is easy to miss, so each level also has a short text. */
-const FORECAST_WORDS = {
-  red: "At risk",
-  yellow: "Tight",
-  green: "On track",
-} as const;
-
 function UsageBars() {
   const usage = useStore((state) => state.usage);
   const hooks = useStore((state) => state.hooks);
@@ -545,7 +542,7 @@ function UsageBars() {
                 aria-label={forecastText(forecast, window.label, now)}
                 role="img"
               >
-                {FORECAST_WORDS[forecastLevel(forecast)]}
+                {forecastWord(forecast)}
               </span>
             )}
           </div>
