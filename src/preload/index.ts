@@ -1,4 +1,10 @@
-import type { HiveApi, OpenTabRef, PtyExit, UpdateInfo } from "@shared/types";
+import type {
+  HiveApi,
+  OpenTabRef,
+  PtyExit,
+  Reminder,
+  UpdateInfo,
+} from "@shared/types";
 import { contextBridge, ipcRenderer } from "electron";
 
 function listen<Args extends unknown[]>(
@@ -21,6 +27,8 @@ const api: HiveApi = {
   defaultFolder: () => ipcRenderer.invoke("app:defaultFolder"),
   scan: (folder, open) => ipcRenderer.invoke("sessions:scan", folder, open),
   search: (folder, text) => ipcRenderer.invoke("sessions:search", folder, text),
+  deleteSession: (folder, id, title) =>
+    ipcRenderer.invoke("sessions:delete", folder, id, title),
   readUsage: () => ipcRenderer.invoke("usage:read"),
   hooksStatus: () => ipcRenderer.invoke("hooks:status"),
   installHooks: () => ipcRenderer.invoke("hooks:install"),
@@ -71,6 +79,17 @@ const api: HiveApi = {
     check: (entries) => ipcRenderer.invoke("plugins:check", entries),
     openFile: () => ipcRenderer.send("plugins:openFile"),
     onEdit: (listener) => listen<[]>("plugins:edit", listener),
+  },
+  reminders: {
+    list: () => ipcRenderer.invoke("reminders:list"),
+    set: (reminder) => ipcRenderer.invoke("reminders:set", reminder),
+    remove: (id) => ipcRenderer.invoke("reminders:remove", id),
+    onChange: (listener) => listen<[Reminder[]]>("reminders:changed", listener),
+    onOpen: (listener) =>
+      listen<[Pick<Reminder, "id" | "folder" | "title">]>(
+        "reminders:open",
+        listener,
+      ),
   },
   update: {
     get: () => ipcRenderer.invoke("update:get"),

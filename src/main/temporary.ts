@@ -91,6 +91,30 @@ function removeScratch(id: string, temp: string): void {
  * Deletes everything about a marked session. With `keepMark`, a later sweep does it once more, for a process that can
  * still write while Hive quits.
  */
+/** Deletes the transcript and everything else that Claude Code and Hive saved about one session. */
+export function eraseSession(
+  folder: string,
+  id: string,
+  temp = tmpdir(),
+): boolean {
+  if (!UUID.test(id)) {
+    return false;
+  }
+  const project = projectDirectory(folder);
+  remove(join(project, `${id}.jsonl`));
+  remove(join(project, id));
+  remove(join(claudeDirectory(), "file-history", id));
+  remove(join(claudeDirectory(), "session-env", id));
+  remove(join(hiveDirectory(), "status", `${id}.json`));
+  removeFromHistory(id);
+  removeScratch(id, temp);
+  return true;
+}
+
+/**
+ * Deletes everything about a marked session. With `keepMark`, a later sweep does it once more, for a process that can
+ * still write while Hive quits.
+ */
 export function forgetTemporary(
   id: string,
   { keepMark = false, temp = tmpdir() } = {},
@@ -99,14 +123,7 @@ export function forgetTemporary(
   if (!mark) {
     return;
   }
-  const project = projectDirectory(mark.folder);
-  remove(join(project, `${id}.jsonl`));
-  remove(join(project, id));
-  remove(join(claudeDirectory(), "file-history", id));
-  remove(join(claudeDirectory(), "session-env", id));
-  remove(join(hiveDirectory(), "status", `${id}.json`));
-  removeFromHistory(id);
-  removeScratch(id, temp);
+  eraseSession(mark.folder, id, temp);
   if (!keepMark) {
     remove(markFile(id));
   }
