@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import * as actions from "./actions";
 import { notchFor, WheelSteps } from "./font-size";
-import { followOtherWindows, getState, subscribe } from "./state";
+import { flushSave, followOtherWindows, getState, subscribe } from "./state";
 import {
   applyFontSize,
   pointOf,
@@ -14,6 +14,8 @@ import {
 import "./styles.css";
 
 followOtherWindows();
+// A write that waits for its delay must not be lost when the window closes.
+window.addEventListener("beforeunload", flushSave);
 
 // The font size is one setting for all terminals, in every window. A change in the state reaches the terminals here.
 applyFontSize(getState().fontSize);

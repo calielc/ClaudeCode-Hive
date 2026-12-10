@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { projectDirectory } from "./paths";
+import {
+  acquireLock,
+  importLegacy,
+  normalizeFolder,
+  openWorkspace,
+  readGlobal,
+  readWorkspacePlugins,
+  readWorkspaceSettings,
+  readWorkspaceTabs,
+  releaseAll,
+  releaseLock,
+  releaseWorkspace,
+  restorableTabs,
+  sanitizeSettings,
+  saveGlobal,
+  saveWorkspacePlugins,
+  saveWorkspaceSettings,
+  saveWorkspaceTabs,
+  workspaceDirectories,
+  workspaceDirectory,
+  workspaceName,
+} from "./workspaces";
+
+function setup(): string {
+  const root = mkdtempSync(join(tmpdir(), "hive-workspaces-"));
+  process.env.CLAUDE_CONFIG_DIR = join(root, ".claude");
+  return join(root, "hive");
+}
+
+const ONE = resolve("/a/one");
+const TWO = resolve("/a/two");
+const B_TWO = resolve("/b/two");
+const THREE = resolve("/c/three");
+const NEVER = resolve("/never");
+const B = resolve("/b");
+const P_ALL = resolve("/p/all");
+const P_ONE = resolve("/p/one");
+const P_B = resolve("/p/b");
+
+const none = { running: new Set<string>(), undocked: new Set<string>() };
+
+test("a workspace name has the prefix, the folder name and a short hash of the path", () => {
+  const name = workspaceName("/work/my shop");
+  assert.match(name, /^workspace-my-shop-[0-9a-f]{6}$/);
+  assert.equal(workspaceName("/work/my shop/"), name);
+  assert.notEqual(workspaceName("/other/my shop"), name);
+  assert.match(workspaceName("/"), /^workspace-root-[0-9a-f]{6}$/);
+});
+
+test("the folder of a workspace lists with the other workspaces and no other entry", () => {
+  const root = setup();
+  mkdirSync(join(root, "status"), { recursive: true });
+  saveWorkspaceSettings(ONE, {}, root);
+  saveWorkspaceSettings(B_TWO, {}, root);
+  assert.deepEqual(
+    workspaceDirectories(root)
+      .map((path) => path.slice(root.length + 1))
+      .sort(),
+    [workspaceName(ONE), workspaceName(B_TWO)].sort(),
+  );
+});
+
+test("settings keep their valid fields, merge a patch and write the folder", () => {
+  const root = setup();
+  saveWorkspaceSettings(
+    ONE,
+    { layout: "grid", fontSize: 15, tags: { x: "red" } },
+    root,
+  );
+  const saved = saveWorkspaceSettings(
+    ONE,
+    { splitX: 0.4, sidebarHidden: true },
+    root,
+  );
+  assert.deepEqual(saved, {
+    folder: ONE,
+    layout: "grid",
+    fontSize: 15,
+    tags: { x: "red" },
+    splitX: 0.4,
+    sidebarHidden: true,
+  });
+  assert.deepEqual(readWorkspaceSettings(ONE, root), saved);
+  assert.deepEqual(readWorkspaceSettings(NEVER, root), {});
+});
+
+test("a wrong value in the settings is dropped", () => {
+  assert.deepEqual(
+    sanitizeSettings({
+      layout: 4,
+      splitX: "1",
+      fontSize: Number.NaN,
+      themeName: "",
+      tags: { a: "red", b: 3 },
+      sidebarHidden: "yes",
+      sidebarWidth: 300,
+    }),
+    { tags: { a: "red" }, sidebarWidth: 300 },
+  );
+  assert.deepEqual(sanitizeSettings(null), {});
+  assert.deepEqual(sanitizeSettings([]), {});
+});
+
+test("tabs and plugins are separate files of the workspace", () => {
+  const root = setup();
+  saveWorkspaceTabs(ONE, { tabs: [{ id: "x" }] }, root);
+  saveWorkspaceTabs(ONE, "not an object", root);
+  assert.deepEqual(readWorkspaceTabs(ONE, root), { tabs: [{ id: "x" }] });
+  assert.equal(readWorkspaceTabs(TWO, root), null);
+  saveWorkspacePlugins(ONE, [" ~/p ", "", "~/q"], root);
+  assert.deepEqual(readWorkspacePlugins(ONE, root), ["~/p", "~/q"]);
+  assert.equal(
+    existsSync(join(workspaceDirectory(ONE, root), "settings.json")),
+    false,
+  );
+});
+
+test("the global settings have defaults and merge a patch", () => {
+  const root = setup();
+  assert.deepEqual(readGlobal(root), {
+    lastWorkspace: "",
+    defaultTheme: "Tokyo Night",
+    dismissedUpdate: "",
+  });
+  saveGlobal({ lastWorkspace: ONE }, root);
+  saveGlobal({ defaultTheme: "Nord" }, root);
+  assert.deepEqual(readGlobal(root), {
+    lastWorkspace: ONE,
+    defaultTheme: "Nord",
+    dismissedUpdate: "",
+  });
+});
+
+test("the import of the former settings fills the global file once", () => {
+  const root = setup();
+  const legacy = JSON.stringify({
+    selectedFolder: ONE,
+    themeName: "Dracula",
+    dismissedUpdate: "2.1.0",
+  });
+  importLegacy("{ nope", root);
+  assert.equal(existsSync(join(root, "settings.json")), false);
+  importLegacy(legacy, root);
+  assert.deepEqual(readGlobal(root), {
+    lastWorkspace: ONE,
+    defaultTheme: "Dracula",
+    dismissedUpdate: "2.1.0",
+  });
+  importLegacy(JSON.stringify({ selectedFolder: B, themeName: "Nord" }), root);
+  assert.equal(readGlobal(root).lastWorkspace, ONE);
+});
+
+test("a workspace takes the former settings for its folder, and other workspaces take only the tags", () => {
+  const root = setup();
+  importLegacy(
+    JSON.stringify({
+      selectedFolder: ONE,
+      layout: "grid",
+      fontSize: 16,
+      tags: { s1: "teal" },
+      sidebarWidth: 280,
+    }),
+    root,
+  );
+  const first = openWorkspace(ONE, none, root);
+  assert.equal(first.ok, true);
+  if (first.ok) {
+    assert.deepEqual(first.data.settings, {
+      folder: ONE,
+      layout: "grid",
+      fontSize: 16,
+      tags: { s1: "teal" },
+      sidebarWidth: 280,
+    });
+  }
+  const second = openWorkspace(B_TWO, none, root);
+  if (second.ok) {
+    assert.deepEqual(second.data.settings, {
+      folder: B_TWO,
+      tags: { s1: "teal" },
+    });
+  }
+  releaseAll(root);
+});
+
+test("a workspace imports the plugins of the former file that apply to its folder, once", () => {
+  const root = setup();
+  mkdirSync(root, { recursive: true });
+  writeFileSync(
+    join(root, "plugins.json"),
+    JSON.stringify({ "*": [P_ALL], [ONE]: [P_ONE], [B]: [P_B] }),
+  );
+  openWorkspace(ONE, none, root);
+  assert.deepEqual(readWorkspacePlugins(ONE, root), [P_ALL, P_ONE]);
+  saveWorkspacePlugins(ONE, [], root);
+  releaseWorkspace(ONE, root);
+  openWorkspace(ONE, none, root);
+  assert.deepEqual(readWorkspacePlugins(ONE, root), []);
+  releaseAll(root);
+});
+
+test("a second Hive cannot open a workspace that a running Hive owns", () => {
+  const root = setup();
+  assert.deepEqual(
+    acquireLock(ONE, root, 111, () => true),
+    { ok: true },
+  );
+  assert.deepEqual(
+    acquireLock(ONE, root, 222, () => true),
+    { ok: false, pid: 111 },
+  );
+  assert.deepEqual(
+    acquireLock(ONE, root, 111, () => true),
+    { ok: true },
+  );
+  releaseLock(ONE, root, 222);
+  assert.deepEqual(
+    acquireLock(ONE, root, 222, () => true),
+    { ok: false, pid: 111 },
+  );
+  releaseLock(ONE, root, 111);
+  assert.deepEqual(
+    acquireLock(ONE, root, 222, () => true),
+    { ok: true },
+  );
+});
+
+test("a lock of a Hive that no longer runs is taken over", () => {
+  const root = setup();
+  acquireLock(ONE, root, 111, () => true);
+  assert.deepEqual(
+    acquireLock(ONE, root, 222, (pid) => pid !== 111),
+    { ok: true },
+  );
+  assert.equal(
+    JSON.parse(
+      readFileSync(join(workspaceDirectory(ONE, root), "lock"), "utf8"),
+    ).pid,
+    222,
+  );
+});
+
+test("opening a workspace takes its lock, and giving it back frees it", () => {
+  const root = setup();
+  const opened = openWorkspace(ONE, none, root);
+  assert.equal(opened.ok, true);
+  assert.deepEqual(
+    acquireLock(ONE, root, 999, () => true),
+    { ok: false, pid: process.pid },
+  );
+  releaseWorkspace(ONE, root);
+  assert.deepEqual(
+    acquireLock(ONE, root, 999, () => true),
+    { ok: true },
+  );
+  releaseLock(ONE, root, 999);
+  const blocked = (() => {
+    acquireLock(THREE, root, process.ppid, () => true);
+    return openWorkspace(THREE, none, root);
+  })();
+  assert.deepEqual(blocked, {
+    ok: false,
+    folder: THREE,
+    pid: process.ppid,
+  });
+  releaseAll(root);
+});
+
+test("a tab comes back when its process runs or its session has a transcript", () => {
+  const root = setup();
+  const projects = projectDirectory(ONE);
+  mkdirSync(projects, { recursive: true });
+  writeFileSync(join(projects, "s2.jsonl"), "{}\n");
+  const saved = {
+    tabs: [
+      { id: "s1", folder: ONE, title: "A", resume: false },
+      { id: "s2", folder: ONE, title: "B", resume: false },
+      { id: "s3", folder: ONE, title: "C", resume: true },
+      { nope: true },
+    ],
+    detached: ["s1", "s2"],
+    slots: ["s1", "s2"],
+  };
+  const result = restorableTabs(saved, {
+    running: new Set(["s1"]),
+    undocked: new Set(["s1"]),
+  }) as typeof saved;
+  assert.deepEqual(result.tabs, [
+    { id: "s1", folder: ONE, title: "A", resume: false },
+    { id: "s2", folder: ONE, title: "B", resume: true },
+  ]);
+  assert.deepEqual(result.detached, ["s1"]);
+  assert.equal(restorableTabs(null, none), null);
+  assert.equal(restorableTabs({ tabs: "x" }, none), null);
+  void root;
+});
+
+test("normalizeFolder removes a closing separator and keeps the root", () => {
+  assert.equal(normalizeFolder("/a/b/"), resolve("/a/b"));
+  assert.equal(normalizeFolder("/"), resolve("/"));
+});

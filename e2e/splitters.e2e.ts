@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Locator, Page } from "playwright-core";
-import { eventually, type Hive, launchHive, row, tab } from "./app";
-
-const SETTINGS_KEY = "hive.settings.v1";
+import {
+  eventually,
+  type Hive,
+  launchHive,
+  row,
+  tab,
+  workspaceFolder,
+} from "./app";
 
 /** The box of an element, or a failure when the element is not on the screen. */
 async function box(locator: Locator) {
@@ -33,14 +40,19 @@ async function dragBy(
   await page.mouse.up();
 }
 
-/** The sidebar width that the app saved in the local storage, if any. */
-function savedWidth(page: Page): Promise<number | undefined> {
-  return page.evaluate((key) => {
-    const raw = localStorage.getItem(key);
-    return raw
-      ? (JSON.parse(raw).sidebarWidth as number | undefined)
-      : undefined;
-  }, SETTINGS_KEY);
+/** The sidebar width that the app saved in the `settings.json` of the workspace, if any. */
+function savedWidth(hive: Hive): number | undefined {
+  try {
+    const file = join(
+      workspaceFolder(hive.fixture, hive.fixture.home),
+      "settings.json",
+    );
+    return JSON.parse(readFileSync(file, "utf8")).sidebarWidth as
+      | number
+      | undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Pane sizes are fractions of the window, so a drag lands within one pixel. */
@@ -122,23 +134,22 @@ describe("the splitter of the left panel", () => {
     await eventually(async () => assert.equal(await sidebarWidth(page), 600));
   });
 
-  test("the width goes to the local storage and survives a reload", async () => {
+  test("the width goes to the settings file and survives a reload", async () => {
     const { page } = hive;
     const splitter = page.locator('[data-testid="sidebar-splitter"]');
     await dragBy(page, splitter, -213, 0);
     await eventually(async () => assert.equal(await sidebarWidth(page), 387));
-    await eventually(async () => assert.equal(await savedWidth(page), 387));
+    await eventually(async () => assert.equal(savedWidth(hive), 387));
     await page.reload();
     await page.locator(".sidebar").waitFor();
     assert.equal(await sidebarWidth(page), 387);
-    assert.equal(await savedWidth(page), 387);
   });
 
   test("a double click puts the width back to 320 and saves it", async () => {
     const { page } = hive;
     await page.locator('[data-testid="sidebar-splitter"]').dblclick();
     await eventually(async () => assert.equal(await sidebarWidth(page), 320));
-    await eventually(async () => assert.equal(await savedWidth(page), 320));
+    await eventually(async () => assert.equal(savedWidth(hive), 320));
   });
 
   test("a hidden panel leaves no splitter and no gap, and the saved width comes back", async () => {
@@ -155,7 +166,7 @@ describe("the splitter of the left panel", () => {
     await page.locator(".sidebar-toggle").click();
     await eventually(async () => assert.equal(await sidebarWidth(page), 461));
     assert.equal(await splitter.count(), 1);
-    assert.equal(await savedWidth(page), 461);
+    await eventually(async () => assert.equal(savedWidth(hive), 461));
   });
 });
 

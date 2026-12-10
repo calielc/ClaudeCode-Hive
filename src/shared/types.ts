@@ -122,16 +122,46 @@ export interface UpdateInfo {
   url: string;
 }
 
-/** One line of the plugin settings: a folder, or `*` for every folder, and the plugin directories that sessions there load. */
-export interface PluginEntry {
+/** What Hive keeps for one workspace (a folder) in `settings.json`. A missing field takes its default. */
+export interface WorkspaceSettings {
+  /** The folder of the workspace. Hive checks it against the name of the workspace folder. */
   folder: string;
-  plugins: string[];
+  layout: string;
+  splitX: number;
+  splitY: number;
+  /** The theme of this workspace. Without one, the default theme of the global settings applies. */
+  themeName: string;
+  fontSize: number;
+  /** Colour tags by session id. */
+  tags: Record<string, string>;
+  sidebarHidden: boolean;
+  sidebarWidth: number;
 }
 
-/** Whether the paths of a {@link PluginEntry} exist. `pluginsOk` has one value for each plugin path. */
-export interface PluginEntryCheck {
-  folderOk: boolean;
-  pluginsOk: boolean[];
+/** What Hive keeps for the whole app in `~/.claude-sessions/settings.json`. */
+export interface GlobalSettings {
+  /** The workspace that opens at the start. An empty text means the home folder. */
+  lastWorkspace: string;
+  defaultTheme: string;
+  /** The version whose update notice the user closed. */
+  dismissedUpdate: string;
+}
+
+/** What a workspace opens with. `tabs` is the saved tabs and panes, or null for a workspace that has none. */
+export interface WorkspaceData {
+  settings: Partial<WorkspaceSettings>;
+  tabs: unknown;
+}
+
+/** The answer to opening a workspace. Another running Hive owns a workspace that it opened first. */
+export type WorkspaceOpenResult =
+  | { ok: true; folder: string; data: WorkspaceData }
+  | { ok: false; folder: string; pid: number };
+
+/** What the page reads at its start. */
+export interface AppInit {
+  global: GlobalSettings;
+  open: WorkspaceOpenResult;
 }
 
 /** A reminder to come back to a session. It lives until the user opens it, snoozes it or dismisses it. */
@@ -153,8 +183,6 @@ export interface HiveApi {
   /** True when Hive runs with HIVE_DEBUG=1, so tests can drive the window. */
   debug: boolean;
   home: string;
-  /** The folder Hive starts with: the home folder of the user. */
-  defaultFolder(): Promise<string>;
   scan(folder: string, open: OpenTabRef[]): Promise<ScanResult>;
   search(folder: string, text: string): Promise<string[]>;
   /** Asks the user to confirm, then deletes a closed session from the disk. Gives true when it deleted. */
@@ -229,15 +257,33 @@ export interface HiveApi {
   onSetLayout(listener: (layout: string) => void): () => void;
   /** A new session chosen in the File menu. */
   onNewSession(listener: (temporary: boolean) => void): () => void;
+  workspace: {
+    /** What the page read at its start. */
+    init: AppInit;
+    /** Opens a workspace. It gives the settings and tabs of that folder, or the id of the Hive that owns it. */
+    open(folder: string): Promise<WorkspaceOpenResult>;
+    /** Gives the workspace back, when this Hive has no session in it any more. */
+    release(folder: string): void;
+    /** Saves some settings of a workspace. Other settings keep their values. */
+    saveSettings(folder: string, patch: Partial<WorkspaceSettings>): void;
+    /** Saves the tabs and panes of a workspace. */
+    saveTabs(folder: string, tabs: unknown): void;
+    /** Saves some of the global settings. */
+    saveGlobal(patch: Partial<GlobalSettings>): void;
+    /** The settings of the open workspace changed in another window, so this window follows. */
+    onSettings(
+      listener: (settings: Partial<WorkspaceSettings>) => void,
+    ): () => void;
+  };
   plugins: {
-    /** The plugin directories for each folder, from `~/.claude-sessions/plugins.json`. */
-    read(): Promise<PluginEntry[]>;
-    /** Saves the plugin directories to the JSON file. */
-    write(entries: PluginEntry[]): Promise<void>;
-    /** Tells for each entry which paths exist. */
-    check(entries: PluginEntry[]): Promise<PluginEntryCheck[]>;
-    /** Opens the JSON file in the editor of the system. */
-    openFile(): void;
+    /** The plugin directories of a workspace, from `plugins.json` in its folder. */
+    read(folder: string): Promise<string[]>;
+    /** Saves the plugin directories of a workspace. */
+    write(folder: string, paths: string[]): Promise<void>;
+    /** Tells for each path if it exists. */
+    check(folder: string, paths: string[]): Promise<boolean[]>;
+    /** Opens the JSON file of a workspace in the editor of the system. */
+    openFile(folder: string): void;
     /** The menu asks for the plugin settings. */
     onEdit(listener: () => void): () => void;
   };

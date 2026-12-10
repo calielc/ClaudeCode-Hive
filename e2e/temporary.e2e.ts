@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { eventually, type Hive, launchHive } from "./app";
+import { eventually, type Hive, launchHive, workspaceFolder } from "./app";
 
 describe("keep a temporary session", () => {
   let hive: Hive;
@@ -23,8 +23,7 @@ describe("keep a temporary session", () => {
       "window.__hive.getState().tabs.find((tab) => tab.temporary).id",
     );
     const mark = join(
-      hive.fixture.home,
-      ".claude-sessions",
+      workspaceFolder(hive.fixture, hive.fixture.home),
       "temporary",
       `${id}.json`,
     );

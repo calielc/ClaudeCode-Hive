@@ -18,6 +18,7 @@ import { Sidebar } from "./components/Sidebar";
 import { SidebarSplitter } from "./components/SidebarSplitter";
 import { Toasts } from "./components/Toasts";
 import { UndockedView } from "./components/UndockedView";
+import { WorkspaceBlocked } from "./components/WorkspaceBlocked";
 import type { LayoutMode } from "./panes";
 import { shortcutFor } from "./shortcuts";
 import { useStore } from "./state";
@@ -59,7 +60,7 @@ function MainView() {
       return undefined;
     }
     started.current = true;
-    void startMainWindow();
+    startMainWindow();
     const onKey = (event: KeyboardEvent): void => {
       const action = shortcutFor(event);
       if (!action) {
@@ -144,6 +145,7 @@ function MainView() {
       </main>
       <ContextMenu />
       <PluginsDialog />
+      <WorkspaceBlocked />
       <Toasts />
     </div>
   );

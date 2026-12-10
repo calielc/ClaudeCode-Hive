@@ -1,9 +1,11 @@
 import type {
+  AppInit,
   HiveApi,
   OpenTabRef,
   PtyExit,
   Reminder,
   UpdateInfo,
+  WorkspaceSettings,
 } from "@shared/types";
 import { contextBridge, ipcRenderer } from "electron";
 
@@ -19,12 +21,19 @@ function listen<Args extends unknown[]>(
   return () => ipcRenderer.removeListener(channel, handler);
 }
 
+// An undocked window only follows the open workspace. It never opens one, so it never takes a lock.
+const readonly = location.hash.startsWith("#/terminal");
+// The settings of the former versions lived in the browser storage. The main process imports them once.
+const init = ipcRenderer.sendSync("app:init", {
+  readonly,
+  legacy: readonly ? null : localStorage.getItem("hive.settings.v1"),
+}) as AppInit;
+
 const api: HiveApi = {
   platform: process.platform,
   debug: process.env.HIVE_DEBUG === "1",
   // The main process resolves the home folder of the user with the operating system. A shell can set HOME to a path style that Windows does not use, such as /c/Users/name.
   home: ipcRenderer.sendSync("app:home") as string,
-  defaultFolder: () => ipcRenderer.invoke("app:defaultFolder"),
   scan: (folder, open) => ipcRenderer.invoke("sessions:scan", folder, open),
   search: (folder, text) => ipcRenderer.invoke("sessions:search", folder, text),
   setTemporary: (folder, id, title, temporary) =>
@@ -75,11 +84,25 @@ const api: HiveApi = {
   setLayoutMenu: (layout) => ipcRenderer.send("layout:menu", layout),
   onSetLayout: (listener) => listen<[string]>("layout:set", listener),
   onNewSession: (listener) => listen<[boolean]>("menu:newSession", listener),
+  workspace: {
+    init,
+    open: (folder) => ipcRenderer.invoke("workspace:open", folder),
+    release: (folder) => ipcRenderer.send("workspace:release", folder),
+    saveSettings: (folder, patch) =>
+      ipcRenderer.send("workspace:saveSettings", folder, patch),
+    saveTabs: (folder, tabs) =>
+      ipcRenderer.send("workspace:saveTabs", folder, tabs),
+    saveGlobal: (patch) => ipcRenderer.send("global:save", patch),
+    onSettings: (listener) =>
+      listen<[Partial<WorkspaceSettings>]>("workspace:settings", listener),
+  },
   plugins: {
-    read: () => ipcRenderer.invoke("plugins:read"),
-    write: (entries) => ipcRenderer.invoke("plugins:write", entries),
-    check: (entries) => ipcRenderer.invoke("plugins:check", entries),
-    openFile: () => ipcRenderer.send("plugins:openFile"),
+    read: (folder) => ipcRenderer.invoke("plugins:read", folder),
+    write: (folder, paths) =>
+      ipcRenderer.invoke("plugins:write", folder, paths),
+    check: (folder, paths) =>
+      ipcRenderer.invoke("plugins:check", folder, paths),
+    openFile: (folder) => ipcRenderer.send("plugins:openFile", folder),
     onEdit: (listener) => listen<[]>("plugins:edit", listener),
   },
   reminders: {

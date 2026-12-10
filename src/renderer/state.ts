@@ -4,11 +4,12 @@ import type {
   SessionInfo,
   UpdateInfo,
   UsageSnapshot,
+  WorkspaceSettings,
 } from "@shared/types";
 import { useSyncExternalStore } from "react";
 import { clampFontSize } from "./font-size";
 import { initialPaneState, type LayoutMode, type PaneState } from "./panes";
-import { loadSession, saveSession, type Tab } from "./session-persist";
+import { parseSessionValue, type Tab } from "./session-persist";
 import { clampSidebarWidth } from "./sidebar-width";
 
 export type { Tab } from "./session-persist";
@@ -55,51 +56,49 @@ export interface State extends PaneState {
   contextMenu: ContextMenuState | null;
   /** The reminders to come back to a session. The main process keeps them in a file. */
   reminders: Reminder[];
+  /** Set when another running Hive owns the workspace that this one tried to open. Nothing saves meanwhile. */
+  workspaceBlocked: { folder: string; pid: number } | null;
 }
 
-const STORAGE_KEY = "hive.settings.v1";
+/** An undocked window follows the open workspace. It never saves and never owns a workspace. */
+const readonly = window.location.hash.startsWith("#/terminal");
 
-interface Saved {
-  selectedFolder?: string;
-  layout?: LayoutMode;
-  themeName?: string;
-  fontSize?: number;
-  tags?: Record<string, string>;
-  splitX?: number;
-  splitY?: number;
-  sidebarHidden?: boolean;
-  sidebarWidth?: number;
-  dismissedUpdate?: string;
-}
-
-function load(): Saved {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Saved;
-  } catch {
-    return {};
-  }
+/** The parts of the state that a workspace owns, from its saved settings and tabs. */
+export function workspacePatch(
+  settings: Partial<WorkspaceSettings>,
+  tabs: unknown,
+  defaultTheme: string,
+): Partial<State> {
+  const session = parseSessionValue(tabs);
+  return {
+    ...initialPaneState(
+      (settings.layout as LayoutMode | undefined) ?? "single",
+    ),
+    ...(session ?? {}),
+    tabs: session?.tabs ?? [],
+    themeName: settings.themeName ?? defaultTheme,
+    fontSize: clampFontSize(settings.fontSize),
+    tags: settings.tags ?? {},
+    splitX: settings.splitX ?? 0.5,
+    splitY: settings.splitY ?? 0.5,
+    sidebarHidden: settings.sidebarHidden ?? false,
+    sidebarWidth: clampSidebarWidth(settings.sidebarWidth),
+  };
 }
 
 export function createInitialState(): State {
-  const saved = load();
-  const home = window.hive.home;
+  const { global, open } = window.hive.workspace.init;
   // After a reload of the page the tabs come back. Their processes still run in the main process.
-  const session = loadSession();
+  const patch = open.ok
+    ? workspacePatch(open.data.settings, open.data.tabs, global.defaultTheme)
+    : workspacePatch({}, null, global.defaultTheme);
   return {
-    ...initialPaneState(saved.layout ?? "single"),
-    ...(session ?? {}),
-    selectedFolder: saved.selectedFolder || home,
-    tabs: session?.tabs ?? [],
-    themeName: saved.themeName ?? "Tokyo Night",
-    fontSize: clampFontSize(saved.fontSize),
-    tags: saved.tags ?? {},
-    splitX: saved.splitX ?? 0.5,
-    splitY: saved.splitY ?? 0.5,
-    sidebarHidden: saved.sidebarHidden ?? false,
-    sidebarWidth: clampSidebarWidth(saved.sidebarWidth),
+    ...(patch as Pick<State, keyof PaneState>),
+    ...patch,
+    selectedFolder: open.folder,
     searchFocusRequest: 0,
     update: null,
-    dismissedUpdate: saved.dismissedUpdate ?? "",
+    dismissedUpdate: global.dismissedUpdate,
     query: "",
     sessions: [],
     openSessions: [],
@@ -113,7 +112,8 @@ export function createInitialState(): State {
     tabDrop: null,
     contextMenu: null,
     reminders: [],
-  };
+    workspaceBlocked: open.ok ? null : { folder: open.folder, pid: open.pid },
+  } as State;
 }
 
 let state: State = createInitialState();
@@ -134,17 +134,21 @@ export function setState(
   }
 }
 
-function persist(): void {
-  saveSession({
-    tabs: state.tabs,
-    tabIds: state.tabIds,
-    detached: state.detached,
-    slots: state.slots,
-    activePane: state.activePane,
-    selectedTabId: state.selectedTabId,
-  });
-  const saved: Saved = {
-    selectedFolder: state.selectedFolder,
+let lastSettings = "";
+let lastTabs = "";
+let lastDismissed = state.dismissedUpdate;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Saves what changed since the last save: the settings and the tabs of the workspace, and the global settings. */
+export function flushSave(): void {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  if (readonly || state.workspaceBlocked) {
+    return;
+  }
+  const { workspace } = window.hive;
+  const settings = JSON.stringify({
+    folder: state.selectedFolder,
     layout: state.layout,
     themeName: state.themeName,
     fontSize: state.fontSize,
@@ -153,13 +157,41 @@ function persist(): void {
     splitY: state.splitY,
     sidebarHidden: state.sidebarHidden,
     sidebarWidth: state.sidebarWidth,
-    dismissedUpdate: state.dismissedUpdate,
-  };
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-  } catch {
-    // Storage can be full or blocked. The app still works without it.
+  });
+  if (settings !== lastSettings) {
+    lastSettings = settings;
+    const { folder, ...patch } = JSON.parse(settings);
+    workspace.saveSettings(folder, patch);
   }
+  const tabs = JSON.stringify({
+    tabs: state.tabs,
+    tabIds: state.tabIds,
+    detached: state.detached,
+    slots: state.slots,
+    activePane: state.activePane,
+    selectedTabId: state.selectedTabId,
+  });
+  if (tabs !== lastTabs) {
+    lastTabs = tabs;
+    workspace.saveTabs(state.selectedFolder, JSON.parse(tabs));
+  }
+  if (state.dismissedUpdate !== lastDismissed) {
+    lastDismissed = state.dismissedUpdate;
+    workspace.saveGlobal({ dismissedUpdate: lastDismissed });
+  }
+}
+
+/** A short delay joins the many small changes of a drag or a resize into one write. */
+function persist(): void {
+  if (!readonly && saveTimer === undefined) {
+    saveTimer = setTimeout(flushSave, 300);
+  }
+}
+
+/** After a switch of the workspace the saved text of the old one must not hide a change in the new one. */
+export function forgetSavedText(): void {
+  lastSettings = "";
+  lastTabs = "";
 }
 
 export function subscribe(listener: () => void): () => void {
@@ -172,23 +204,24 @@ export function useStore<T>(selector: (current: State) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
 
-/** A second window (an undocked terminal) must follow the settings that the main window changes. */
+/** An undocked window follows the settings that the main window saves. */
 export function followOtherWindows(): void {
-  window.addEventListener("storage", (event) => {
-    if (event.key === STORAGE_KEY) {
-      const saved = load();
-      state = {
-        ...state,
-        themeName: saved.themeName ?? state.themeName,
-        fontSize:
-          saved.fontSize === undefined
-            ? state.fontSize
-            : clampFontSize(saved.fontSize),
-        tags: saved.tags ?? state.tags,
-      };
-      for (const listener of listeners) {
-        listener();
-      }
+  if (!readonly) {
+    return;
+  }
+  window.hive.workspace.onSettings((saved) => {
+    state = {
+      ...state,
+      themeName:
+        saved.themeName ?? window.hive.workspace.init.global.defaultTheme,
+      fontSize:
+        saved.fontSize === undefined
+          ? state.fontSize
+          : clampFontSize(saved.fontSize),
+      tags: saved.tags ?? state.tags,
+    };
+    for (const listener of listeners) {
+      listener();
     }
   });
 }

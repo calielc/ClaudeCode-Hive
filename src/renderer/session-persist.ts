@@ -11,9 +11,9 @@ export interface Tab {
 }
 
 /**
- * The open tabs and which pane shows which. Saved in the session storage of the window, so a reload of the page
- * (hot reload while developing, or Cmd+R) can show the same tabs again. The processes behind them keep running
- * in the main process, and the restored terminals attach to them again.
+ * The open tabs and which pane shows which. The main process keeps them in the `tabs.json` file of the workspace, so a
+ * reload of the page or a restart of Hive can show the same tabs again. After a reload the processes behind the tabs
+ * still run, and the restored terminals attach to them. After a restart, the sessions resume.
  */
 export interface SavedSession
   extends Pick<
@@ -23,7 +23,6 @@ export interface SavedSession
   tabs: Tab[];
 }
 
-const KEY = "hive.session.v1";
 const PANES = MAX_PANES;
 
 const isString = (value: unknown): value is string => typeof value === "string";
@@ -33,12 +32,15 @@ export function parseSession(raw: string | null): SavedSession | null {
   if (!raw) {
     return null;
   }
-  let value: unknown;
   try {
-    value = JSON.parse(raw);
+    return parseSessionValue(JSON.parse(raw));
   } catch {
     return null;
   }
+}
+
+/** Reads a saved session that is already parsed, like the tabs of a workspace. */
+export function parseSessionValue(value: unknown): SavedSession | null {
   if (typeof value !== "object" || value === null) {
     return null;
   }
@@ -93,20 +95,4 @@ export function parseSession(raw: string | null): SavedSession | null {
     activePane,
     selectedTabId: selected,
   };
-}
-
-export function loadSession(): SavedSession | null {
-  try {
-    return parseSession(sessionStorage.getItem(KEY));
-  } catch {
-    return null;
-  }
-}
-
-export function saveSession(session: SavedSession): void {
-  try {
-    sessionStorage.setItem(KEY, JSON.stringify(session));
-  } catch {
-    // Storage can be full or blocked. The app still works without it.
-  }
 }

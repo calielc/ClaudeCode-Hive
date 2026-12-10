@@ -4,8 +4,9 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { PtyAttachOptions, PtyAttachResult, PtyExit } from "@shared/types";
 import * as nodePty from "node-pty";
-import { pluginDirsFor, pluginFlags, readPluginConfig } from "./plugin-dirs";
+import { existingPluginDirs, pluginFlags } from "./plugin-dirs";
 import { withoutSessionMarkers } from "./pty-env";
+import { readWorkspacePlugins } from "./workspaces";
 
 /**
  * node-pty starts every process through a small helper program. npm can install it without the execute
@@ -78,9 +79,9 @@ export class PtyManager {
 
   private start(id: string, options: PtyAttachOptions): void {
     ensureSpawnHelper();
-    // The file is read at each start, so an edit applies to the next session without a restart of Hive.
-    const pluginDirs = pluginDirsFor(
-      readPluginConfig(),
+    // The file of the workspace is read at each start, so an edit applies to the next session without a restart.
+    const pluginDirs = existingPluginDirs(
+      readWorkspacePlugins(options.folder),
       options.folder,
       homedir(),
     );
@@ -170,6 +171,11 @@ export class PtyManager {
       this.running.delete(id);
       running.process.kill();
     }
+  }
+
+  /** The ids of the processes that run now. */
+  runningIds(): string[] {
+    return [...this.running.keys()];
   }
 
   killAll(): void {

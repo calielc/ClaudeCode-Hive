@@ -18,6 +18,7 @@ import {
   markTemporary,
   sweepTemporary,
 } from "./temporary.ts";
+import { workspaceDirectory } from "./workspaces.ts";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -88,11 +89,32 @@ test("the sweep leaves the sessions of a Hive that runs", () => {
   sweepTemporary(temp);
   assert.equal(files(ID).filter(existsSync).length, files(ID).length);
   writeFileSync(
-    join(hiveDirectory(), "temporary", `${ID}.json`),
+    join(workspaceDirectory(FOLDER), "temporary", `${ID}.json`),
     JSON.stringify({ folder: FOLDER, pid: 2 ** 30 }),
   );
   sweepTemporary(temp);
   assert.deepEqual(files(ID).filter(existsSync), []);
+});
+
+test("a mark lives in the folder of its workspace, and the sweep also finds a mark of the old folder", () => {
+  const { temp, files } = setup();
+  markTemporary(FOLDER, ID);
+  assert.equal(
+    existsSync(join(workspaceDirectory(FOLDER), "temporary", `${ID}.json`)),
+    true,
+  );
+  write(files(OTHER));
+  mkdirSync(join(hiveDirectory(), "temporary"), { recursive: true });
+  writeFileSync(
+    join(hiveDirectory(), "temporary", `${OTHER}.json`),
+    JSON.stringify({ folder: FOLDER, pid: 2 ** 30 }),
+  );
+  sweepTemporary(temp);
+  assert.deepEqual(files(OTHER).filter(existsSync), []);
+  assert.equal(
+    existsSync(join(workspaceDirectory(FOLDER), "temporary", `${ID}.json`)),
+    true,
+  );
 });
 
 test("eraseSession deletes every file of one session and no other", () => {

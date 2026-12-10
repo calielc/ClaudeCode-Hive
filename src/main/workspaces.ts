@@ -1,0 +1,491 @@
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import type {
+  GlobalSettings,
+  WorkspaceOpenResult,
+  WorkspaceSettings,
+} from "@shared/types";
+import { hiveDirectory, projectDirectory } from "./paths";
+import {
+  legacyPluginPaths,
+  parsePluginPaths,
+  readLegacyPluginConfig,
+  serializePluginPaths,
+} from "./plugin-dirs";
+
+/**
+ * Hive keeps what belongs to a folder that the user opens (a workspace) in its own folder, next to the other files of
+ * Hive: `workspace-<name>-<hash>`. The areas are separate files, so a change in one never rewrites another. A lock
+ * file says which running Hive owns the workspace, so two Hives never run the same sessions.
+ */
+const PREFIX = "workspace-";
+
+/** The folder as Hive compares it: absolute and without a closing separator. */
+export function normalizeFolder(folder: string): string {
+  const full = resolve(folder);
+  return full.length > 1 &&
+    /[\\/]$/.test(full) &&
+    !/^[a-zA-Z]:[\\/]$/.test(full)
+    ? full.slice(0, -1)
+    : full;
+}
+
+/** `workspace-<folder name>-<6 characters of a hash of the full path>`. The hash keeps two folders with one name apart. */
+export function workspaceName(folder: string): string {
+  const path = normalizeFolder(folder);
+  // Windows ignores the case of a path, so the same folder must give the same hash.
+  const same = process.platform === "win32" ? path.toLowerCase() : path;
+  const hash = createHash("sha1").update(same).digest("hex").slice(0, 6);
+  const slug =
+    basename(path)
+      .replace(/[^a-zA-Z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "root";
+  return `${PREFIX}${slug}-${hash}`;
+}
+
+export function workspaceDirectory(
+  folder: string,
+  root = hiveDirectory(),
+): string {
+  return join(root, workspaceName(folder));
+}
+
+/** Every workspace folder of Hive, with the full path. */
+export function workspaceDirectories(root = hiveDirectory()): string[] {
+  try {
+    return readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith(PREFIX))
+      .map((entry) => join(root, entry.name));
+  } catch {
+    return [];
+  }
+}
+
+// MARK: Files
+
+/** A rename replaces the file in one step, so a reader never sees half a file. */
+export function writeJson(file: string, value: unknown): void {
+  mkdirSync(join(file, ".."), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`);
+  renameSync(temp, file);
+}
+
+export function readJson(file: string): unknown {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+/** The settings of a workspace that have the right type. A bad value is dropped and takes its default. */
+export function sanitizeSettings(value: unknown): Partial<WorkspaceSettings> {
+  if (!isRecord(value)) {
+    return {};
+  }
+  const result: Partial<WorkspaceSettings> = {};
+  if (typeof value.folder === "string") {
+    result.folder = value.folder;
+  }
+  if (typeof value.layout === "string") {
+    result.layout = value.layout;
+  }
+  if (isNumber(value.splitX)) {
+    result.splitX = value.splitX;
+  }
+  if (isNumber(value.splitY)) {
+    result.splitY = value.splitY;
+  }
+  if (typeof value.themeName === "string" && value.themeName !== "") {
+    result.themeName = value.themeName;
+  }
+  if (isNumber(value.fontSize)) {
+    result.fontSize = value.fontSize;
+  }
+  if (isRecord(value.tags)) {
+    result.tags = Object.fromEntries(
+      Object.entries(value.tags).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  }
+  if (typeof value.sidebarHidden === "boolean") {
+    result.sidebarHidden = value.sidebarHidden;
+  }
+  if (isNumber(value.sidebarWidth)) {
+    result.sidebarWidth = value.sidebarWidth;
+  }
+  return result;
+}
+
+export function readWorkspaceSettings(
+  folder: string,
+  root = hiveDirectory(),
+): Partial<WorkspaceSettings> {
+  return sanitizeSettings(
+    readJson(join(workspaceDirectory(folder, root), "settings.json")),
+  );
+}
+
+/** Saves some settings. The other settings keep their values, and the folder is written with them. */
+export function saveWorkspaceSettings(
+  folder: string,
+  patch: Partial<WorkspaceSettings>,
+  root = hiveDirectory(),
+): Partial<WorkspaceSettings> {
+  const next = {
+    ...readWorkspaceSettings(folder, root),
+    ...sanitizeSettings(patch),
+    folder: normalizeFolder(folder),
+  };
+  writeJson(join(workspaceDirectory(folder, root), "settings.json"), next);
+  return next;
+}
+
+export function readWorkspaceTabs(
+  folder: string,
+  root = hiveDirectory(),
+): unknown {
+  return readJson(join(workspaceDirectory(folder, root), "tabs.json")) ?? null;
+}
+
+export function saveWorkspaceTabs(
+  folder: string,
+  tabs: unknown,
+  root = hiveDirectory(),
+): void {
+  if (isRecord(tabs)) {
+    writeJson(join(workspaceDirectory(folder, root), "tabs.json"), tabs);
+  }
+}
+
+export function workspacePluginFile(
+  folder: string,
+  root = hiveDirectory(),
+): string {
+  return join(workspaceDirectory(folder, root), "plugins.json");
+}
+
+export function readWorkspacePlugins(
+  folder: string,
+  root = hiveDirectory(),
+): string[] {
+  return parsePluginPaths(readJson(workspacePluginFile(folder, root)));
+}
+
+export function saveWorkspacePlugins(
+  folder: string,
+  paths: string[],
+  root = hiveDirectory(),
+): void {
+  const file = workspacePluginFile(folder, root);
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, serializePluginPaths(paths));
+}
+
+/** Makes the plugin file when it is missing, so the editor of the system has a file to open. */
+export function ensureWorkspacePluginFile(
+  folder: string,
+  root = hiveDirectory(),
+): string {
+  const file = workspacePluginFile(folder, root);
+  if (!existsSync(file)) {
+    saveWorkspacePlugins(folder, [], root);
+  }
+  return file;
+}
+
+// MARK: Global settings
+
+const DEFAULT_GLOBAL: GlobalSettings = {
+  lastWorkspace: "",
+  defaultTheme: "Tokyo Night",
+  dismissedUpdate: "",
+};
+
+function globalFile(root: string): string {
+  return join(root, "settings.json");
+}
+
+export function readGlobal(root = hiveDirectory()): GlobalSettings {
+  const value = readJson(globalFile(root));
+  const saved = isRecord(value) ? value : {};
+  return {
+    lastWorkspace:
+      typeof saved.lastWorkspace === "string"
+        ? saved.lastWorkspace
+        : DEFAULT_GLOBAL.lastWorkspace,
+    defaultTheme:
+      typeof saved.defaultTheme === "string" && saved.defaultTheme !== ""
+        ? saved.defaultTheme
+        : DEFAULT_GLOBAL.defaultTheme,
+    dismissedUpdate:
+      typeof saved.dismissedUpdate === "string"
+        ? saved.dismissedUpdate
+        : DEFAULT_GLOBAL.dismissedUpdate,
+  };
+}
+
+export function saveGlobal(
+  patch: Partial<GlobalSettings>,
+  root = hiveDirectory(),
+): GlobalSettings {
+  const current = readGlobal(root);
+  const next: GlobalSettings = {
+    lastWorkspace:
+      typeof patch.lastWorkspace === "string"
+        ? patch.lastWorkspace
+        : current.lastWorkspace,
+    defaultTheme:
+      typeof patch.defaultTheme === "string" && patch.defaultTheme !== ""
+        ? patch.defaultTheme
+        : current.defaultTheme,
+    dismissedUpdate:
+      typeof patch.dismissedUpdate === "string"
+        ? patch.dismissedUpdate
+        : current.dismissedUpdate,
+  };
+  writeJson(globalFile(root), next);
+  return next;
+}
+
+// MARK: Import of the former settings
+
+const legacyFile = (root: string): string => join(root, "legacy-settings.json");
+
+/**
+ * The former versions kept the settings of all folders in the browser storage. The first start with this version
+ * keeps that text in a file and fills the global settings. A workspace that opens later takes what fits it.
+ */
+export function importLegacy(
+  text: string | null,
+  root = hiveDirectory(),
+): void {
+  if (existsSync(globalFile(root)) || existsSync(legacyFile(root))) {
+    return;
+  }
+  let value: unknown;
+  try {
+    value = text === null ? undefined : JSON.parse(text);
+  } catch {
+    return;
+  }
+  if (!isRecord(value)) {
+    return;
+  }
+  writeJson(legacyFile(root), value);
+  saveGlobal(
+    {
+      lastWorkspace:
+        typeof value.selectedFolder === "string" ? value.selectedFolder : "",
+      defaultTheme: typeof value.themeName === "string" ? value.themeName : "",
+      dismissedUpdate:
+        typeof value.dismissedUpdate === "string" ? value.dismissedUpdate : "",
+    },
+    root,
+  );
+}
+
+/** The settings that a new workspace takes from the former ones: the colour tags, and everything for the folder that was open. */
+function seedFromLegacy(
+  folder: string,
+  root: string,
+): Partial<WorkspaceSettings> {
+  const value = readJson(legacyFile(root));
+  if (!isRecord(value)) {
+    return {};
+  }
+  const old = sanitizeSettings({
+    layout: value.layout,
+    splitX: value.splitX,
+    splitY: value.splitY,
+    fontSize: value.fontSize,
+    tags: value.tags,
+    sidebarHidden: value.sidebarHidden,
+    sidebarWidth: value.sidebarWidth,
+  });
+  const same =
+    typeof value.selectedFolder === "string" &&
+    normalizeFolder(value.selectedFolder) === normalizeFolder(folder);
+  return same ? old : old.tags === undefined ? {} : { tags: old.tags };
+}
+
+// MARK: Lock
+
+export function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+const lockFile = (folder: string, root: string): string =>
+  join(workspaceDirectory(folder, root), "lock");
+
+/** Takes the lock of a workspace. A lock of a Hive that no longer runs is taken over. */
+export function acquireLock(
+  folder: string,
+  root = hiveDirectory(),
+  pid = process.pid,
+  alive: (pid: number) => boolean = processAlive,
+): { ok: true } | { ok: false; pid: number } {
+  const file = lockFile(folder, root);
+  mkdirSync(join(file, ".."), { recursive: true });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      writeFileSync(file, JSON.stringify({ pid }), { flag: "wx" });
+      return { ok: true };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw error;
+      }
+    }
+    const owner = readJson(file);
+    const ownerPid =
+      isRecord(owner) && isNumber(owner.pid) ? owner.pid : undefined;
+    if (ownerPid === pid) {
+      return { ok: true };
+    }
+    if (ownerPid !== undefined && alive(ownerPid)) {
+      return { ok: false, pid: ownerPid };
+    }
+    rmSync(file, { force: true });
+  }
+  return { ok: false, pid: 0 };
+}
+
+export function releaseLock(
+  folder: string,
+  root = hiveDirectory(),
+  pid = process.pid,
+): void {
+  const file = lockFile(folder, root);
+  const owner = readJson(file);
+  if (isRecord(owner) && owner.pid === pid) {
+    rmSync(file, { force: true });
+  }
+}
+
+// MARK: Opening
+
+/** The workspaces that this Hive holds. It gives them all back at quit. */
+const held = new Set<string>();
+
+export function heldWorkspaces(): string[] {
+  return [...held];
+}
+
+export function releaseAll(root = hiveDirectory()): void {
+  for (const folder of held) {
+    releaseLock(folder, root);
+  }
+  held.clear();
+}
+
+export function releaseWorkspace(folder: string, root = hiveDirectory()): void {
+  const key = normalizeFolder(folder);
+  if (held.delete(key)) {
+    releaseLock(key, root);
+  }
+}
+
+/** What the page needs to know about the processes, to bring back the tabs of a workspace. */
+export interface RestoreContext {
+  running: ReadonlySet<string>;
+  undocked: ReadonlySet<string>;
+}
+
+/**
+ * The saved tabs, cleaned for this start. A tab stays when its process runs (the page was reloaded) or when its
+ * session has a transcript (Hive was restarted), and a restarted session resumes. A tab that was in its own window
+ * returns to the tab bar when that window is gone.
+ */
+export function restorableTabs(
+  saved: unknown,
+  context: RestoreContext,
+): unknown {
+  if (!isRecord(saved) || !Array.isArray(saved.tabs)) {
+    return null;
+  }
+  const tabs: unknown[] = [];
+  for (const item of saved.tabs) {
+    if (!isRecord(item) || typeof item.id !== "string") {
+      continue;
+    }
+    const folder = typeof item.folder === "string" ? item.folder : "";
+    if (context.running.has(item.id)) {
+      tabs.push(item);
+    } else if (
+      folder !== "" &&
+      existsSync(join(projectDirectory(folder), `${item.id}.jsonl`))
+    ) {
+      tabs.push({ ...item, resume: true });
+    }
+  }
+  const detached = Array.isArray(saved.detached)
+    ? saved.detached.filter(
+        (id): id is string =>
+          typeof id === "string" && context.undocked.has(id),
+      )
+    : [];
+  return { ...saved, tabs, detached };
+}
+
+/**
+ * Opens a workspace. It takes the lock, imports what the former version kept for this folder, and gives the settings
+ * and the tabs. Another running Hive that owns the workspace blocks it.
+ */
+export function openWorkspace(
+  folder: string,
+  context: RestoreContext,
+  root = hiveDirectory(),
+): WorkspaceOpenResult {
+  const key = normalizeFolder(folder);
+  const lock = acquireLock(key, root);
+  if (!lock.ok) {
+    return { ok: false, folder: key, pid: lock.pid };
+  }
+  held.add(key);
+  let settings = readWorkspaceSettings(key, root);
+  if (!existsSync(join(workspaceDirectory(key, root), "settings.json"))) {
+    settings = saveWorkspaceSettings(key, seedFromLegacy(key, root), root);
+  }
+  if (!existsSync(workspacePluginFile(key, root))) {
+    const old = legacyPluginPaths(
+      readLegacyPluginConfig(join(root, "plugins.json")),
+      key,
+      homedir(),
+    );
+    if (old.length > 0) {
+      saveWorkspacePlugins(key, old, root);
+    }
+  }
+  return {
+    ok: true,
+    folder: key,
+    data: {
+      settings,
+      tabs: restorableTabs(readWorkspaceTabs(key, root), context),
+    },
+  };
+}
