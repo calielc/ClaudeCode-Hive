@@ -39,6 +39,26 @@ export function markTemporary(folder: string, id: string): boolean {
   return true;
 }
 
+/** Marks a session that already has a transcript, because the user asked for it. The caller must confirm first. */
+export function markExisting(folder: string, id: string): boolean {
+  if (!UUID.test(id)) {
+    return false;
+  }
+  mkdirSync(marks(), { recursive: true });
+  const mark: Mark = { folder, pid: process.pid };
+  writeFileSync(markFile(id), JSON.stringify(mark));
+  return true;
+}
+
+/** Keeps a temporary session: Hive no longer deletes it. It gives false when the id is not valid. */
+export function keepSession(id: string): boolean {
+  if (!UUID.test(id)) {
+    return false;
+  }
+  remove(markFile(id));
+  return true;
+}
+
 function readMark(id: string): Mark | undefined {
   if (!UUID.test(id)) {
     return undefined;

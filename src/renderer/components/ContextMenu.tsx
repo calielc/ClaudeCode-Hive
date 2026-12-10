@@ -6,6 +6,7 @@ import {
   dock,
   removeReminder,
   setReminder,
+  setSessionTemporary,
   setTag,
   undock,
 } from "../actions";
@@ -201,6 +202,15 @@ export function ContextMenu() {
                 Undock into its own window
               </button>
             )}
+            <button
+              type="button"
+              className="menu-item"
+              onClick={run(
+                () => void setSessionTemporary(tab.id, !tab.temporary),
+              )}
+            >
+              {tab.temporary ? "Keep this session" : "Make temporary…"}
+            </button>
             <button
               type="button"
               className="menu-item"

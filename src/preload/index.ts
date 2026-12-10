@@ -27,6 +27,8 @@ const api: HiveApi = {
   defaultFolder: () => ipcRenderer.invoke("app:defaultFolder"),
   scan: (folder, open) => ipcRenderer.invoke("sessions:scan", folder, open),
   search: (folder, text) => ipcRenderer.invoke("sessions:search", folder, text),
+  setTemporary: (folder, id, title, temporary) =>
+    ipcRenderer.invoke("sessions:setTemporary", folder, id, title, temporary),
   deleteSession: (folder, id, title) =>
     ipcRenderer.invoke("sessions:delete", folder, id, title),
   readUsage: () => ipcRenderer.invoke("usage:read"),
