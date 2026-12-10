@@ -118,7 +118,7 @@ Eight colors mark sessions: red, orange, yellow, green, teal, blue, purple and p
 
 ## 7a. Reminders
 
-A reminder brings you back to a session that you paused. Right-click an open or a closed session and choose a time under "Remind me": in 30 minutes, in 1 hour, in 3 hours, tomorrow morning (09:00), or "Pick a time…" for a date and time of your own. A session has one reminder, and a new time replaces it. "Cancel reminder" removes it. A card or row with a reminder shows the time with an alarm mark.
+A reminder brings you back to a session that you paused. Right-click an open or a closed session and choose a time under "Remind me": in 30 minutes, in 1 hour, in 3 hours, tomorrow at 09:00, or "Pick a time…" for a date and time of your own. A session has one reminder, and a new time replaces it. "Cancel reminder" removes it. A card or row with a reminder shows the time with an alarm mark.
 
 When the time comes, Hive does not change the focus. A toast shows in the corner of the window, and it does not take the keyboard. It has "Open", "Snooze 30 min" and a close button. "Open" opens the session, and it resumes a closed session in its own folder. A system notification also shows when no Hive window has the focus, and a click on it brings Hive forward and opens the session. A toast stays until you react. A reminder that came due while Hive was closed shows at the next start. Hive keeps the reminders in `~/.claude-sessions/reminders.json`.
 
