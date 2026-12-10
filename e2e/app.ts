@@ -6,6 +6,7 @@ import {
   type Locator,
   type Page,
 } from "playwright-core";
+import { workspaceDirectory } from "../src/main/workspaces";
 import { createFixture, type Fixture } from "./fixture";
 
 const root = process.cwd();
@@ -20,11 +21,17 @@ export interface HiveState {
   detached: string[];
   agentViews: Record<string, string | null>;
   selectedFolder: string;
+  workspaceBlocked: { folder: string; pid: number } | null;
   sidebarHidden: boolean;
   fontSize: number;
   update: { version: string; url: string } | null;
   dismissedUpdate: string;
   reminders: { id: string; title: string; at: number; firedAt?: number }[];
+}
+
+/** The folder of Hive where a workspace keeps its files, inside the data folder of a fixture. */
+export function workspaceFolder(fixture: Fixture, folder: string): string {
+  return workspaceDirectory(folder, join(fixture.home, ".claude-sessions"));
 }
 
 /** A running Hive with a fixture, and a few helpers to read it. */

@@ -16,7 +16,14 @@ import {
   show,
 } from "./panes";
 import { clampSidebarWidth, DEFAULT_SIDEBAR_WIDTH } from "./sidebar-width";
-import { getState, setState, type Tab } from "./state";
+import {
+  flushSave,
+  forgetSavedText,
+  getState,
+  setState,
+  type Tab,
+  workspacePatch,
+} from "./state";
 import {
   applyTheme,
   createEntry,
@@ -116,9 +123,19 @@ export function openSession(session: SessionInfo): void {
 }
 
 /** Opens the session of a reminder. A session that is open comes forward, and a closed one resumes in its own folder. */
-export function openReminderSession(
+export async function openReminderSession(
   reminder: Pick<Reminder, "id" | "folder" | "title">,
-): void {
+): Promise<void> {
+  const parkedIn = findParked(reminder.id);
+  if (!parkedIn && getState().tabs.some((tab) => tab.id === reminder.id)) {
+    activateTab(reminder.id);
+    return;
+  }
+  // A session belongs to the workspace of its folder, so that workspace opens first.
+  const folder = parkedIn ?? reminder.folder;
+  if (folder !== activeFolder && !(await switchWorkspace(folder))) {
+    return;
+  }
   if (getState().tabs.some((tab) => tab.id === reminder.id)) {
     activateTab(reminder.id);
     return;
@@ -133,7 +150,7 @@ export function openReminderSession(
 
 /** A click on a reminder that fired: opens its session and drops the reminder. */
 export function openReminder(reminder: Reminder): void {
-  openReminderSession(reminder);
+  void openReminderSession(reminder);
   void hive().reminders.remove(reminder.id);
 }
 
@@ -339,6 +356,8 @@ export function changeFontSize(steps: number): void {
 export function setTheme(name: string): void {
   setState({ themeName: name });
   applyTheme(themeNamed(name));
+  // The choice is for this workspace, and it is the default theme of the workspaces that open later.
+  hive().workspace.saveGlobal({ defaultTheme: name });
 }
 
 export function setTag(ids: string[], tag: string | null): void {
@@ -356,10 +375,128 @@ export function setTag(ids: string[], tag: string | null): void {
 }
 
 function selectFolder(folder: string): void {
-  if (folder !== getState().selectedFolder) {
-    setState({ selectedFolder: folder, isLoading: true, sessions: [] });
-    void refresh();
+  void switchWorkspace(folder);
+}
+
+// MARK: Workspaces
+
+/** The workspace whose tabs the page shows. */
+let activeFolder = getState().workspaceBlocked ? "" : getState().selectedFolder;
+
+interface Parked {
+  tabs: Tab[];
+  panes: PaneState;
+}
+
+/**
+ * The tabs of the workspaces that the user left. Their processes keep running, and so do their terminals. The main
+ * process keeps the lock of such a workspace until its last session ends.
+ */
+const parked = new Map<string, Parked>();
+
+function findParked(id: string): string | undefined {
+  for (const [folder, workspace] of parked) {
+    if (workspace.tabs.some((tab) => tab.id === id)) {
+      return folder;
+    }
   }
+  return undefined;
+}
+
+function saveParked(folder: string): void {
+  const workspace = parked.get(folder);
+  if (!workspace) {
+    return;
+  }
+  if (workspace.tabs.length === 0) {
+    parked.delete(folder);
+    hive().workspace.release(folder);
+    return;
+  }
+  hive().workspace.saveTabs(folder, {
+    tabs: workspace.tabs,
+    tabIds: workspace.panes.tabIds,
+    detached: workspace.panes.detached,
+    slots: workspace.panes.slots,
+    activePane: workspace.panes.activePane,
+    selectedTabId: workspace.panes.selectedTabId,
+  });
+}
+
+/** Ends a tab of a parked workspace, because its process ended or its window closed. */
+function dropParked(id: string): void {
+  const folder = findParked(id);
+  const workspace = folder === undefined ? undefined : parked.get(folder);
+  if (folder === undefined || !workspace) {
+    return;
+  }
+  workspace.tabs = workspace.tabs.filter((tab) => tab.id !== id);
+  workspace.panes = removeTab(workspace.panes, id);
+  disposeEntry(id);
+  saveParked(folder);
+  syncOpenTabs();
+}
+
+/**
+ * Opens the workspace of a folder. The tabs of the workspace that the page showed stay alive in the background.
+ * Gives false when another running Hive owns the target. The page then shows a notice.
+ */
+export async function switchWorkspace(folder: string): Promise<boolean> {
+  const state = getState();
+  if (folder === activeFolder && !state.workspaceBlocked && folder !== "") {
+    return true;
+  }
+  flushSave();
+  const result = await hive().workspace.open(folder);
+  if (!result.ok) {
+    setState({
+      selectedFolder: result.folder,
+      workspaceBlocked: { folder: result.folder, pid: result.pid },
+    });
+    return false;
+  }
+  if (result.folder === activeFolder) {
+    // Back to the workspace of the page, after a blocked try.
+    setState({ selectedFolder: result.folder, workspaceBlocked: null });
+    return true;
+  }
+  const leaving = getState();
+  if (activeFolder === "") {
+    // The page started blocked, so it has no workspace to leave.
+  } else if (leaving.tabs.length > 0) {
+    parked.set(activeFolder, { tabs: leaving.tabs, panes: paneState() });
+    saveParked(activeFolder);
+  } else {
+    hive().workspace.release(activeFolder);
+  }
+  const back = parked.get(result.folder);
+  const patch = workspacePatch(
+    result.data.settings,
+    back ? undefined : result.data.tabs,
+    leaving.themeName,
+  );
+  parked.delete(result.folder);
+  activeFolder = result.folder;
+  forgetSavedText();
+  const theme = themeNamed(patch.themeName ?? leaving.themeName);
+  setState({
+    ...patch,
+    ...(back ? { tabs: back.tabs, ...back.panes } : {}),
+    selectedFolder: result.folder,
+    workspaceBlocked: null,
+    sessions: [],
+    isLoading: true,
+    agentViews: {},
+  });
+  for (const tab of getState().tabs) {
+    if (!getEntry(tab.id)) {
+      createEntry(tab.id, tab.folder, tab.resume, theme);
+    }
+  }
+  applyTheme(theme);
+  syncOpenTabs();
+  void refresh();
+  return true;
 }
 
 /** The folder button: the folder picker of the system. */
@@ -395,7 +532,11 @@ let scanning = false;
 let scanAgain = false;
 
 function openRefs(): OpenTabRef[] {
-  return getState().tabs.map((tab) => ({
+  const all = [
+    ...getState().tabs,
+    ...[...parked.values()].flatMap((w) => w.tabs),
+  ];
+  return all.map((tab) => ({
     id: tab.id,
     folder: tab.folder,
     title: tab.title,
@@ -498,38 +639,45 @@ export function focusSelected(): void {
 }
 
 /** Starts the polling and the listeners of the main window. */
-export async function startMainWindow(): Promise<void> {
-  const state = getState();
-  if (
-    state.selectedFolder === hive().home &&
-    !localStorage.getItem("hive.settings.v1")
-  ) {
-    const folder = await hive().defaultFolder();
-    setState({ selectedFolder: folder });
-  }
+export function startMainWindow(): void {
   onProcessExit((exit) => {
     // A process that ends by itself (/exit) closes its tab. One that fails right away keeps it, so the error stays readable.
-    if (
-      getEntry(exit.id) &&
-      (exit.exitCode === 0 || exit.ranMs >= 3000) &&
-      getState().tabs.some((tab) => tab.id === exit.id)
-    ) {
-      closeTab(exit.id);
+    if (getEntry(exit.id) && (exit.exitCode === 0 || exit.ranMs >= 3000)) {
+      if (getState().tabs.some((tab) => tab.id === exit.id)) {
+        closeTab(exit.id);
+      } else {
+        dropParked(exit.id);
+      }
     }
   });
   hive().windows.onDockedBack((id) => {
     if (getState().tabs.some((tab) => tab.id === id)) {
       applyPanes(dockBack(paneState(), id));
+      return;
+    }
+    const folder = findParked(id);
+    const workspace = folder === undefined ? undefined : parked.get(folder);
+    if (folder !== undefined && workspace) {
+      workspace.panes = dockBack(workspace.panes, id);
+      saveParked(folder);
     }
   });
   hive().windows.onClosed((id) => {
     if (getState().tabs.some((tab) => tab.id === id)) {
       closeTab(id, true);
+    } else if (findParked(id)) {
+      hive().pty.kill(id);
+      dropParked(id);
     }
   });
   hive().windows.onReveal((id) => {
     if (getState().tabs.some((tab) => tab.id === id)) {
       activateTab(id);
+      return;
+    }
+    const folder = findParked(id);
+    if (folder !== undefined) {
+      void switchWorkspace(folder).then((ok) => ok && activateTab(id));
     }
   });
   void hive()
@@ -541,7 +689,7 @@ export async function startMainWindow(): Promise<void> {
     .then((reminders) => setState({ reminders }));
   hive().reminders.onChange((reminders) => setState({ reminders }));
   hive().reminders.onOpen((reminder) => {
-    openReminderSession(reminder);
+    void openReminderSession(reminder);
     removeReminder(reminder.id);
   });
   void refresh();

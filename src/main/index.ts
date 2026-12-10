@@ -1,18 +1,14 @@
 import { execFile } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type {
+  AppInit,
+  GlobalSettings,
   OpenTabRef,
-  PluginEntry,
   PtyAttachOptions,
   Reminder,
+  WorkspaceSettings,
 } from "@shared/types";
 import {
   app,
@@ -31,14 +27,7 @@ import { listBackground, readBackgroundDetail } from "./background";
 import { isAppUrl, isOpenable } from "./external-url";
 import { resolveFolder } from "./folder-path";
 import { hooksStatus, installHooks } from "./hooks";
-import {
-  checkPluginEntries,
-  ensurePluginConfig,
-  parsePluginEntries,
-  pluginConfigFile,
-  readPluginConfig,
-  serializePluginEntries,
-} from "./plugin-dirs";
+import { checkPluginPaths } from "./plugin-dirs";
 import { PtyManager } from "./pty";
 import { isReminderInput, ReminderStore } from "./reminders";
 import { searchSessions } from "./search";
@@ -56,6 +45,22 @@ import {
 } from "./temporary";
 import { RELEASES_URL, UpdateChecker } from "./update-check";
 import { closedWindowAction } from "./window-close";
+import {
+  ensureWorkspacePluginFile,
+  heldWorkspaces,
+  importLegacy,
+  normalizeFolder,
+  openWorkspace,
+  readGlobal,
+  readWorkspacePlugins,
+  readWorkspaceSettings,
+  releaseAll,
+  releaseWorkspace,
+  saveGlobal,
+  saveWorkspacePlugins,
+  saveWorkspaceSettings,
+  saveWorkspaceTabs,
+} from "./workspaces";
 
 const isMac = process.platform === "darwin";
 const mainWindows = new Set<BrowserWindow>();
@@ -65,6 +70,8 @@ const dockRequests = new Set<string>();
 /** True once the app quits, so the windows that close with it do not close their sessions. */
 let quitting = false;
 let openTabs: OpenTabRef[] = [];
+/** The workspace that the main window shows. An undocked window follows its settings. */
+let activeWorkspace = homedir();
 
 function iconPath(): string {
   return join(__dirname, "../../build/icon.png");
@@ -375,6 +382,51 @@ function showWaiting(count: number, badge: string): void {
   }
 }
 
+/** A page can save only in a workspace that this Hive owns. */
+function holds(folder: string): boolean {
+  return heldWorkspaces().includes(normalizeFolder(folder));
+}
+
+function restoreContext() {
+  return {
+    running: new Set(ptys.runningIds()),
+    undocked: new Set(undocked.keys()),
+  };
+}
+
+/** Opens a workspace for the main window and remembers it for the next start. */
+function enterWorkspace(folder: string) {
+  const result = openWorkspace(folder, restoreContext());
+  if (result.ok) {
+    activeWorkspace = result.folder;
+    saveGlobal({ lastWorkspace: result.folder });
+    broadcast("workspace:settings", result.data.settings);
+  }
+  return result;
+}
+
+/** What a page reads at its start. An undocked window only reads the settings of the open workspace. */
+function appInit(request: {
+  readonly?: boolean;
+  legacy?: string | null;
+}): AppInit {
+  if (request?.readonly) {
+    return {
+      global: readGlobal(),
+      open: {
+        ok: true,
+        folder: activeWorkspace,
+        data: { settings: readWorkspaceSettings(activeWorkspace), tabs: null },
+      },
+    };
+  }
+  importLegacy(request?.legacy ?? null);
+  const global = readGlobal();
+  const folder = global.lastWorkspace || homedir();
+  const open = enterWorkspace(folder);
+  return { global: readGlobal(), open };
+}
+
 function registerIpc(): void {
   ipcMain.handle("agents:list", (_event, folder: string, sessionId: string) =>
     listAgents(folder, sessionId),
@@ -422,7 +474,6 @@ function registerIpc(): void {
   ipcMain.on("app:home", (event) => {
     event.returnValue = homedir();
   });
-  ipcMain.handle("app:defaultFolder", () => homedir());
   ipcMain.handle("app:resolveFolder", (_event, path: unknown) =>
     resolveFolder(path, homedir()),
   );
@@ -437,20 +488,68 @@ function registerIpc(): void {
     });
     return result.canceled ? null : result.filePaths[0];
   });
-  ipcMain.handle("plugins:read", () => parsePluginEntries(readPluginConfig()));
-  ipcMain.handle("plugins:write", (_event, entries: unknown) => {
-    if (!isPluginEntries(entries)) {
+  ipcMain.handle("plugins:read", (_event, folder: unknown) =>
+    typeof folder === "string" ? readWorkspacePlugins(folder) : [],
+  );
+  ipcMain.handle("plugins:write", (_event, folder: unknown, paths: unknown) => {
+    if (
+      typeof folder !== "string" ||
+      !Array.isArray(paths) ||
+      !paths.every((path) => typeof path === "string")
+    ) {
       throw new Error("The plugin settings have the wrong shape.");
     }
-    const file = pluginConfigFile();
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, serializePluginEntries(entries));
+    saveWorkspacePlugins(folder, paths);
   });
-  ipcMain.handle("plugins:check", (_event, entries: unknown) =>
-    isPluginEntries(entries) ? checkPluginEntries(entries, homedir()) : [],
+  ipcMain.handle("plugins:check", (_event, folder: unknown, paths: unknown) =>
+    typeof folder === "string" &&
+    Array.isArray(paths) &&
+    paths.every((path) => typeof path === "string")
+      ? checkPluginPaths(paths, folder, homedir())
+      : [],
   );
-  ipcMain.on("plugins:openFile", () => {
-    void shell.openPath(ensurePluginConfig());
+  ipcMain.on("plugins:openFile", (_event, folder: unknown) => {
+    if (typeof folder === "string") {
+      void shell.openPath(ensureWorkspacePluginFile(folder));
+    }
+  });
+  // The settings and tabs of the workspaces. The page reads its start state in one synchronous call.
+  ipcMain.on(
+    "app:init",
+    (event, request: { readonly?: boolean; legacy?: string | null }) => {
+      event.returnValue = appInit(request);
+    },
+  );
+  ipcMain.handle("workspace:open", (_event, folder: unknown) =>
+    typeof folder === "string" ? enterWorkspace(folder) : null,
+  );
+  ipcMain.on("workspace:release", (_event, folder: unknown) => {
+    if (typeof folder === "string") {
+      releaseWorkspace(folder);
+    }
+  });
+  ipcMain.on(
+    "workspace:saveSettings",
+    (event, folder: unknown, patch: Partial<WorkspaceSettings>) => {
+      if (typeof folder !== "string" || !holds(folder)) {
+        return;
+      }
+      const saved = saveWorkspaceSettings(folder, patch);
+      // Another window shows the same workspace, so it follows.
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed() && window.webContents !== event.sender) {
+          window.webContents.send("workspace:settings", saved);
+        }
+      }
+    },
+  );
+  ipcMain.on("workspace:saveTabs", (_event, folder: unknown, tabs: unknown) => {
+    if (typeof folder === "string" && holds(folder)) {
+      saveWorkspaceTabs(folder, tabs);
+    }
+  });
+  ipcMain.on("global:save", (_event, patch: Partial<GlobalSettings>) => {
+    saveGlobal(patch ?? {});
   });
   ipcMain.on("app:openExternal", (_event, url: string) => openExternal(url));
   // Only a folder opens. A file path could start a program.
@@ -646,20 +745,6 @@ if (process.env.HIVE_SCREENSHOT) {
   app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 }
 
-function isPluginEntries(value: unknown): value is PluginEntry[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (entry) =>
-        typeof entry === "object" &&
-        entry !== null &&
-        typeof entry.folder === "string" &&
-        Array.isArray(entry.plugins) &&
-        entry.plugins.every((path: unknown) => typeof path === "string"),
-    )
-  );
-}
-
 /** The application menu. The page sends the theme names and the current one, and the menu shows them as a Theme menu. */
 function sendNewSession(temporary: boolean): void {
   for (const window of mainWindows) {
@@ -747,7 +832,8 @@ function buildMenu(): void {
           },
           {
             label: "Open plugins.json",
-            click: () => void shell.openPath(ensurePluginConfig()),
+            click: () =>
+              void shell.openPath(ensureWorkspacePluginFile(activeWorkspace)),
           },
         ],
       },
@@ -798,4 +884,5 @@ app.on("before-quit", () => {
   updates?.stop();
   ptys.killAll();
   forgetOwnTemporary();
+  releaseAll();
 });

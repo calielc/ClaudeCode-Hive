@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { eventually, type Hive, launchHive } from "./app";
+import { eventually, type Hive, launchHive, workspaceFolder } from "./app";
 
 describe("the plugin settings dialog", () => {
   let hive: Hive;
@@ -20,9 +20,14 @@ describe("the plugin settings dialog", () => {
         ?.click();
     });
 
+  const saved = (): unknown => JSON.parse(readFileSync(file, "utf8"));
+
   before(async () => {
     hive = await launchHive();
-    file = join(hive.fixture.home, ".claude-sessions", "plugins.json");
+    file = join(
+      workspaceFolder(hive.fixture, hive.fixture.home),
+      "plugins.json",
+    );
     plugin = join(hive.fixture.home, "my-plugin");
     mkdirSync(plugin);
   });
@@ -34,19 +39,15 @@ describe("the plugin settings dialog", () => {
     const { page } = hive;
     await openFromMenu();
     await page.getByRole("dialog", { name: "Plugin directories" }).waitFor();
-    await page.getByText("No folder has plugins yet.").waitFor();
+    await page.getByText("This workspace has no plugins yet.").waitFor();
     await page.keyboard.press("Escape");
     await page.locator(".plugins-dialog").waitFor({ state: "detached" });
   });
 
-  test("marks a path that does not exist and saves the file", async () => {
+  test("marks a path that does not exist and saves the file of the workspace", async () => {
     const { page } = hive;
     await openFromMenu();
-    await page.getByRole("button", { name: "+ Add folder" }).click();
-    await page
-      .locator(".plugins-dialog")
-      .getByLabel("Folder", { exact: true })
-      .fill(hive.fixture.home);
+    await page.getByRole("button", { name: "+ Add plugin directory" }).click();
     const pluginField = page.getByLabel("Plugin directory", { exact: true });
     await pluginField.fill(join(hive.fixture.home, "missing"));
     await eventually(async () =>
@@ -61,9 +62,7 @@ describe("the plugin settings dialog", () => {
     );
     await page.getByRole("button", { name: "Save" }).click();
     await page.locator(".plugins-dialog").waitFor({ state: "detached" });
-    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {
-      [hive.fixture.home]: [plugin],
-    });
+    assert.deepEqual(saved(), [plugin]);
   });
 
   test("shows the saved file again, and Cancel keeps it as it is", async () => {
@@ -75,20 +74,13 @@ describe("the plugin settings dialog", () => {
         plugin,
       ),
     );
-    await page.getByRole("button", { name: "+ All folders" }).click();
-    await page.getByText("All folders", { exact: true }).waitFor();
-    assert.equal(
-      await page.getByRole("button", { name: "+ All folders" }).count(),
-      0,
-    );
+    await page.getByRole("button", { name: "+ Add plugin directory" }).click();
     await page.getByRole("button", { name: "Cancel" }).click();
     await page.locator(".plugins-dialog").waitFor({ state: "detached" });
-    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {
-      [hive.fixture.home]: [plugin],
-    });
+    assert.deepEqual(saved(), [plugin]);
   });
 
-  test("removes a plugin directory and a folder", async () => {
+  test("removes a plugin directory", async () => {
     const { page } = hive;
     await openFromMenu();
     await page.getByLabel("Plugin directory", { exact: true }).waitFor();
@@ -97,13 +89,6 @@ describe("the plugin settings dialog", () => {
       .click();
     await page.getByRole("button", { name: "Save" }).click();
     await page.locator(".plugins-dialog").waitFor({ state: "detached" });
-    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {
-      [hive.fixture.home]: [],
-    });
-    await openFromMenu();
-    await page.getByRole("button", { name: "Remove this folder" }).click();
-    await page.getByRole("button", { name: "Save" }).click();
-    await page.locator(".plugins-dialog").waitFor({ state: "detached" });
-    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {});
+    assert.deepEqual(saved(), []);
   });
 });

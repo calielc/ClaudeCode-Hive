@@ -51,6 +51,6 @@ The details are in these files, and `README.md` has the commands.
 - `npm audit` lists no findings on 2026-11-18. The audit workflow runs it on each change of the package files and every Monday. Run `npm audit` after each update. Do not accept the `--force` fixes, because they downgrade Vite and electron-builder.
 - The settings of the former Swift app do not carry over.
 - A restart of the app ends all terminals. A separate long-lived process that owns the terminals will remove this limit and allow `dev:watch` inside Hive.
-- Tabs come back after a page reload, not after an app restart.
+- Tabs come back after a page reload and after an app restart. After a restart each session resumes from its transcript.
 - A plain click opens a link. A Cmd-click rule will avoid accidental opens.
-- Ideas: `/rename` from inside Hive, a layout for each folder, a command palette, and a setting for the notification triggers.
+- Ideas: `/rename` from inside Hive, a command palette, and a setting for the notification triggers.
