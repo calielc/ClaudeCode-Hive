@@ -166,6 +166,16 @@ export interface HiveApi {
   pickFolder(startIn?: string): Promise<string | null>;
   /** Marks a new session as temporary: Hive deletes its history when its process ends. */
   markTemporary(folder: string, id: string): void;
+  /**
+   * Makes a session temporary or keeps it. Making an existing session temporary asks the user first.
+   * Gives true when the session now has the state that was asked for.
+   */
+  setTemporary(
+    folder: string,
+    id: string,
+    title: string,
+    temporary: boolean,
+  ): Promise<boolean>;
   /** The folder of a path that the user typed, or null when it is not a folder. `~` means the home folder. */
   resolveFolder(path: string): Promise<string | null>;
   setOpenTabs(tabs: OpenTabRef[]): void;

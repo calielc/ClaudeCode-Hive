@@ -82,6 +82,25 @@ export function newTemporarySession(): void {
   });
 }
 
+/** Makes an open session temporary or keeps it. A new temporary state needs the confirmation of the user. */
+export async function setSessionTemporary(
+  id: string,
+  temporary: boolean,
+): Promise<void> {
+  const tab = getState().tabs.find((item) => item.id === id);
+  if (!tab || Boolean(tab.temporary) === temporary) {
+    return;
+  }
+  const done = await hive().setTemporary(tab.folder, id, tab.title, temporary);
+  if (done) {
+    setState((current) => ({
+      tabs: current.tabs.map((item) =>
+        item.id === id ? { ...item, temporary } : item,
+      ),
+    }));
+  }
+}
+
 export function openSession(session: SessionInfo): void {
   const tab = getState().tabs.find((item) => item.id === session.id);
   if (tab) {

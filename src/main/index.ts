@@ -49,6 +49,8 @@ import {
   eraseSession,
   forgetOwnTemporary,
   forgetTemporary,
+  keepSession,
+  markExisting,
   markTemporary,
   sweepTemporary,
 } from "./temporary";
@@ -517,6 +519,38 @@ function registerIpc(): void {
     ptys.resize(id, cols, rows),
   );
   ipcMain.on("pty:kill", (_event, id: string) => ptys.kill(id));
+  ipcMain.handle(
+    "sessions:setTemporary",
+    async (
+      event,
+      folder: string,
+      id: string,
+      title: string,
+      temporary: boolean,
+    ) => {
+      if (typeof folder !== "string" || typeof id !== "string") {
+        return false;
+      }
+      if (!temporary) {
+        return keepSession(id);
+      }
+      // A session with history loses it when it ends, so the user must confirm.
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const options = {
+        type: "warning" as const,
+        buttons: ["Make temporary", "Cancel"],
+        defaultId: 1,
+        cancelId: 1,
+        message: `Make "${String(title).slice(0, 80)}" temporary?`,
+        detail:
+          "Hive deletes the transcript and the other files of this session from your disk when it ends. You cannot undo it. Claude Code has already sent the prompts to Anthropic.",
+      };
+      const answer = window
+        ? await dialog.showMessageBox(window, options)
+        : await dialog.showMessageBox(options);
+      return answer.response === 0 && markExisting(folder, id);
+    },
+  );
   ipcMain.on("sessions:temporary", (_event, folder: string, id: string) =>
     markTemporary(folder, id),
   );

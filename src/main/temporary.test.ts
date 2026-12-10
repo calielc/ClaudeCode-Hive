@@ -13,6 +13,8 @@ import { claudeDirectory, hiveDirectory, projectDirectory } from "./paths.ts";
 import {
   eraseSession,
   forgetTemporary,
+  keepSession,
+  markExisting,
   markTemporary,
   sweepTemporary,
 } from "./temporary.ts";
@@ -104,4 +106,25 @@ test("eraseSession deletes every file of one session and no other", () => {
     assert.equal(existsSync(path), true, path);
   }
   assert.equal(eraseSession(FOLDER, "../../etc", temp), false);
+});
+
+test("markExisting marks a session with history, and forgetTemporary then deletes it", () => {
+  const { temp, files } = setup();
+  write(files(ID));
+  assert.equal(markTemporary(FOLDER, ID), false);
+  assert.equal(markExisting(FOLDER, ID), true);
+  forgetTemporary(ID, { temp });
+  assert.deepEqual(files(ID).filter(existsSync), []);
+  assert.equal(markExisting(FOLDER, "../../x"), false);
+});
+
+test("keepSession removes the mark, so the session is no longer deleted", () => {
+  const { temp, files } = setup();
+  assert.equal(markTemporary(FOLDER, ID), true);
+  write(files(ID));
+  assert.equal(keepSession(ID), true);
+  forgetTemporary(ID, { temp });
+  sweepTemporary(temp);
+  assert.equal(files(ID).filter(existsSync).length, files(ID).length);
+  assert.equal(keepSession("../../x"), false);
 });
