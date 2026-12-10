@@ -25,7 +25,11 @@ export const PRESETS: ReminderPreset[] = [
   { id: "30m", label: "In 30 minutes", at: (now) => now + 30 * MINUTE },
   { id: "1h", label: "In 1 hour", at: (now) => now + 60 * MINUTE },
   { id: "3h", label: "In 3 hours", at: (now) => now + 180 * MINUTE },
-  { id: "tomorrow", label: "Tomorrow morning", at: tomorrowMorning },
+  {
+    id: "tomorrow",
+    label: `Tomorrow at ${String(MORNING_HOUR).padStart(2, "0")}:00`,
+    at: tomorrowMorning,
+  },
 ];
 
 /** The snooze of a reminder that fired. */
