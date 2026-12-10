@@ -1,5 +1,11 @@
 import { execFile } from "node:child_process";
-import { appendFileSync, existsSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,6 +35,7 @@ import { listBackground, readBackgroundDetail } from "./background";
 import { isAppUrl, isOpenable } from "./external-url";
 import { resolveFolder } from "./folder-path";
 import { hooksStatus, installHooks } from "./hooks";
+import { hiveDirectory } from "./paths";
 import { checkPluginPaths } from "./plugin-dirs";
 import { PtyManager } from "./pty";
 import { isReminderInput, ReminderStore } from "./reminders";
@@ -62,6 +69,7 @@ import {
   saveWorkspacePlugins,
   saveWorkspaceSettings,
   saveWorkspaceTabs,
+  workspaceDirectory,
 } from "./workspaces";
 
 const isMac = process.platform === "darwin";
@@ -812,6 +820,19 @@ function buildMenu(): void {
             accelerator: "CmdOrCtrl+Shift+N",
             registerAccelerator: false,
             click: () => sendNewSession(true),
+          },
+          { type: "separator" },
+          {
+            label: "Open Settings Folder",
+            click: () => void shell.openPath(hiveDirectory()),
+          },
+          {
+            label: "Open Workspace Settings Folder",
+            click: () => {
+              const folder = workspaceDirectory(activeWorkspace);
+              mkdirSync(folder, { recursive: true });
+              void shell.openPath(folder);
+            },
           },
           { type: "separator" },
           { role: isMac ? "close" : "quit" },

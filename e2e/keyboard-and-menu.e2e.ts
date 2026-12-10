@@ -21,6 +21,16 @@ describe("the keyboard and the right-click menu", () => {
     await hive.close();
   });
 
+  test("the File menu has the items that open the settings folders", async () => {
+    const labels = await hive.app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()
+        ?.items.find((item) => item.label === "File")
+        ?.submenu?.items.map((item) => item.label),
+    );
+    assert.ok(labels?.includes("Open Settings Folder"));
+    assert.ok(labels?.includes("Open Workspace Settings Folder"));
+  });
+
   test("opens a session from the list with the keyboard", async () => {
     const target = row(hive.page, "Write release notes");
     await target.focus();
