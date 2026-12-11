@@ -893,6 +893,7 @@ app.on("before-quit", () => {
   quitting = true;
   monitor.stop();
   updates?.stop();
+  reminders.stop();
   ptys.killAll();
   forgetOwnTemporary();
   releaseAll();

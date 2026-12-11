@@ -75,11 +75,15 @@ export function workspaceDirectories(root = hiveDirectory()): string[] {
 // MARK: Files
 
 /** A rename replaces the file in one step, so a reader never sees half a file. */
-export function writeJson(file: string, value: unknown): void {
+export function writeFileAtomic(file: string, text: string): void {
   mkdirSync(join(file, ".."), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`);
+  writeFileSync(temp, text);
   renameSync(temp, file);
+}
+
+export function writeJson(file: string, value: unknown): void {
+  writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 export function readJson(file: string): unknown {
@@ -196,9 +200,10 @@ export function saveWorkspacePlugins(
   paths: string[],
   root = hiveDirectory(),
 ): void {
-  const file = workspacePluginFile(folder, root);
-  mkdirSync(join(file, ".."), { recursive: true });
-  writeFileSync(file, serializePluginPaths(paths));
+  writeFileAtomic(
+    workspacePluginFile(folder, root),
+    serializePluginPaths(paths),
+  );
 }
 
 /** Makes the plugin file when it is missing, so the editor of the system has a file to open. */

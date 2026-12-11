@@ -168,3 +168,20 @@ test("an agent that was quiet for 15 minutes counts as stale", async () => {
   const { open } = await scan(folder, [{ id: "s", folder, title: "s" }]);
   assert.deepEqual(open[0]?.details?.agents, []);
 });
+
+test("a file whose name is not a safe session id is not listed", async () => {
+  // Arrange
+  const { folder, directory } = setup();
+  writeFileSync(join(directory, "good-id.jsonl"), "");
+  writeFileSync(join(directory, "x;touch pwned.jsonl"), "");
+  writeFileSync(join(directory, "a b.jsonl"), "");
+
+  // Act
+  const { sessions } = await scan(folder, []);
+
+  // Assert
+  assert.deepEqual(
+    sessions.map((session) => session.id),
+    ["good-id"],
+  );
+});

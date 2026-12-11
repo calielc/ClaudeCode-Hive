@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-It is the guide for any agent or person who starts new work on Hive. It gives the working rules, the state of the repository and the known gaps. The product features and the tech stack have their own files, which this file imports. The text matches the code at commit `94ac888`. Keep all three files in step with the code.
+It is the guide for any agent or person who starts new work on Hive. It gives the working rules, the state of the repository and the known gaps. The product features and the tech stack have their own files, which this file imports. The text matches the code at commit `baa0e73`. Keep all three files in step with the code.
 
 ## 1. Working rules
 

@@ -370,7 +370,7 @@ test("the output is refused when the recorded path points elsewhere", async () =
   assert.equal(wrongName, "");
 });
 
-test("the output is refused when the file is a symlink", async () => {
+test("the output is refused when the file is a symlink", async (t) => {
   // Arrange
   const context = setup();
   const target = join(context.tasksRoot, "real.txt");
@@ -378,7 +378,16 @@ test("the output is refused when the file is a symlink", async () => {
   writeFileSync(target, "linked text");
   const link = outputPath(context, SESSION, "ln1");
   mkdirSync(join(link, ".."), { recursive: true });
-  symlinkSync(target, link);
+  try {
+    symlinkSync(target, link);
+  } catch (error) {
+    // Windows allows a symlink only in the Developer Mode. The test checks the code and not the setting of the system.
+    if ((error as NodeJS.ErrnoException).code === "EPERM") {
+      t.skip("this system does not allow a symlink");
+      return;
+    }
+    throw error;
+  }
   writeFileSync(context.transcript, status("ln1", { outputFilePath: link }));
 
   // Act

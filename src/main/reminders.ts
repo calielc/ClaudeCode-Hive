@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Reminder } from "@shared/types";
 import { hiveDirectory } from "./paths";
+import { writeJson } from "./workspaces";
 
 /** The file that keeps the reminders, so they survive a restart of Hive. */
 export function remindersFile(): string {
@@ -96,8 +97,7 @@ export function readReminders(file = remindersFile()): Reminder[] {
 }
 
 export function writeReminders(list: Reminder[], file = remindersFile()): void {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(list, null, 2)}\n`);
+  writeJson(file, list);
 }
 
 /**
