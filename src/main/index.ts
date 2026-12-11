@@ -13,6 +13,7 @@ import type {
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -552,6 +553,16 @@ function registerIpc(): void {
     saveGlobal(patch ?? {});
   });
   ipcMain.on("app:openExternal", (_event, url: string) => openExternal(url));
+  // The system clipboard goes through the main process. The page API needs a focused page and a permission, and it fails without a sound.
+  ipcMain.handle("clipboard:write", async (_event, text: unknown) => {
+    if (typeof text === "string") {
+      await clipboard.writeText(text);
+    }
+  });
+  ipcMain.handle("clipboard:read", async () => ({
+    text: await clipboard.readText(),
+    hasImage: await clipboard.has("image/png"),
+  }));
   // Only a folder opens. A file path could start a program.
   ipcMain.on("app:openFolder", (_event, path: string) => {
     if (

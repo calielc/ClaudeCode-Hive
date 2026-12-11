@@ -48,7 +48,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/renderer/panes.ts`: the pure placement logic of `docs/FEATURES.md`, section 4.
 - `src/renderer/state.ts`: the store with the state shape, `setState`, `useStore` and the saving. A change saves after 300 ms, and only the file whose text changed is sent to the main process.
 - `src/renderer/actions.ts`: all actions, the polling, the search and the tab operations.
-- `src/renderer/terminals.ts`: one xterm for each session, with mount, fit, replay, links and the clipboard keys.
+- `src/renderer/terminals.ts`: one xterm for each session, with mount, fit, replay, links and the clipboard keys. The keys copy and paste through the main process (`clipboard:write` and `clipboard:read`), because the page clipboard needs a focused page and a permission, and it fails without a sound.
 - `src/renderer/font-size.ts`: the limits of the font size, and the rule that turns wheel movement into steps, with one named notch for each kind of input (wheel, macOS wheel and pinch). `main.tsx` listens for Ctrl and the wheel in every window, and it tracks whether a real Control key is held to tell a pinch from a wheel, and `applyFontSize` in `terminals.ts` gives all terminals the size.
 - `src/renderer/session-persist.ts`: the shape of the saved tabs and the parse that drops a bad value.
 - `src/renderer/badge.ts`: draws the badge image for the number of waiting sessions.
@@ -86,7 +86,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 
 ## 5. IPC
 
-- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `workspace:open`, `reminders:list`, `reminders:set`, `reminders:remove`, `sessions:delete`, `sessions:setTemporary`, `app:resolveFolder` and `pty:attach` and `update:get`.
+- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `workspace:open`, `reminders:list`, `reminders:set`, `reminders:remove`, `sessions:delete`, `sessions:setTemporary`, `app:resolveFolder`, `clipboard:write`, `clipboard:read`, `pty:attach` and `update:get`.
 - Two calls that the preload makes at start and waits for: `app:home` and `app:init`. `app:home` returns the home folder from the operating system, not from the `HOME` variable. A shell can set `HOME` to a path style that Windows does not use. `app:init` gives the global settings and the open workspace (or the pid that blocks it), so the first render has its settings. An undocked window sends `readonly`, so it never takes a lock.
 - Messages without an answer: `tabs:setOpen`, `app:openExternal`, `app:openFolder`, `plugins:openFile`, `workspace:release`, `workspace:saveSettings`, `workspace:saveTabs`, `global:save`, `badge:set`, `theme:menu`, `layout:menu`, `sessions:temporary`, `pty:write`, `pty:resize`, `pty:kill`, `windows:undock`, `windows:dock` and `windows:setTitle`.
 - Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `menu:newSession`, `plugins:edit`, `workspace:settings`, `reminders:changed`, `reminders:open` and `update:available`.
