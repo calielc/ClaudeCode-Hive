@@ -168,7 +168,7 @@ function clipboardKey(
   const key = event.key.toLowerCase();
   if (key === "c" || key === "x") {
     if (term.hasSelection()) {
-      void navigator.clipboard.writeText(term.getSelection());
+      void window.hive.writeClipboard(term.getSelection());
       event.preventDefault();
       return true;
     }
@@ -184,19 +184,12 @@ function clipboardKey(
 
 async function pasteInto(term: Terminal): Promise<void> {
   try {
-    const items = await navigator.clipboard.read();
-    if (
-      items.some((item) => item.types.some((type) => type.startsWith("image/")))
-    ) {
+    const { text, hasImage } = await window.hive.readClipboard();
+    if (hasImage && !text) {
       // Claude Code pastes an image with Ctrl+V, and with Alt+V on Windows.
       term.input(window.hive?.platform === "win32" ? "\x1bv" : "\x16");
       return;
     }
-  } catch {
-    // The clipboard has no rich content, or the page may not read it. Paste the text.
-  }
-  try {
-    const text = await navigator.clipboard.readText();
     if (text) {
       term.paste(text);
     }

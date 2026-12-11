@@ -209,6 +209,10 @@ export interface HiveApi {
   setOpenTabs(tabs: OpenTabRef[]): void;
   /** Opens a web link in the default browser of the system, where the user is already logged in. */
   openExternal(url: string): void;
+  /** Puts text on the system clipboard. */
+  writeClipboard(text: string): Promise<void>;
+  /** The text on the system clipboard, and whether it holds an image. */
+  readClipboard(): Promise<{ text: string; hasImage: boolean }>;
   pty: {
     attach(id: string, options: PtyAttachOptions): Promise<PtyAttachResult>;
     write(id: string, data: string): void;
