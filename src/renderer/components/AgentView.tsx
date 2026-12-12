@@ -20,7 +20,7 @@ function usePolled<T>(
 ): T {
   const [value, setValue] = useState<T>(initial);
   // `key` stands for what `load` reads. `load` itself is a new function on every render.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see the line above.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for what `load` reads, and `load` changes on every render.
   useEffect(() => {
     let alive = true;
     const tick = (): void => {

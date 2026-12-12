@@ -1,6 +1,6 @@
 # Hive: product features
 
-This file describes what Hive does for the user. `docs/TECH-STACK.md` describes the technical side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `94ac888`.
+This file describes what Hive does for the user. `docs/TECH-STACK.md` describes the technical side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `baa0e73`.
 
 ## 1. What Hive is
 

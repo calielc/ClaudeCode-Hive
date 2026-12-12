@@ -7,4 +7,7 @@ process.stdin.on("data", (chunk) => {
 process.stdout.on("resize", () =>
   console.log(`size:${process.stdout.columns}x${process.stdout.rows}`),
 );
+// The fake must not outlive its terminal. A process that stays behind keeps the folder of the test in use on Windows.
+process.stdin.on("end", () => process.exit(0));
+process.stdin.on("close", () => process.exit(0));
 setInterval(() => undefined, 1000000);

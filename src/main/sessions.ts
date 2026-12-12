@@ -8,6 +8,7 @@ import type {
   SessionInfo,
   SessionState,
 } from "@shared/types";
+import { SAFE_ID } from "./agents";
 import { hiveDirectory, projectDirectory, repoName, repoPath } from "./paths";
 
 const NEW_SESSION_TITLE = "New Session";
@@ -321,7 +322,11 @@ export async function scan(
   const sessions = (
     await Promise.all(
       names
-        .filter((name) => name.endsWith(".jsonl"))
+        .filter(
+          (name) =>
+            name.endsWith(".jsonl") &&
+            SAFE_ID.test(name.slice(0, -".jsonl".length)),
+        )
         .map(async (name): Promise<SessionInfo | undefined> => {
           const id = name.slice(0, -".jsonl".length);
           const file = join(directory, name);

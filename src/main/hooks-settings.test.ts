@@ -8,6 +8,7 @@ import {
   isOurTap,
   type Json,
   mergeSettings,
+  parseSettingsText,
 } from "./hooks-settings.ts";
 
 const options = {
@@ -127,4 +128,24 @@ test("the status tells which parts are installed", () => {
     }),
     { hooksInstalled: false, usageInstalled: false },
   );
+});
+
+test("a settings text that is not a JSON object is invalid, and an empty one is not", () => {
+  // Arrange
+  const broken = ['{ "model": "x", }', "not json", "[1]", "42", "null"];
+
+  // Act and assert
+  for (const text of broken) {
+    assert.deepEqual(
+      parseSettingsText(text),
+      { settings: {}, invalid: true },
+      text,
+    );
+  }
+  assert.deepEqual(parseSettingsText(""), { settings: {}, invalid: false });
+  assert.deepEqual(parseSettingsText("  "), { settings: {}, invalid: false });
+  assert.deepEqual(parseSettingsText('{"model":"x"}'), {
+    settings: { model: "x" },
+    invalid: false,
+  });
 });
