@@ -12,6 +12,7 @@ import { test } from "node:test";
 import { claudeDirectory, hiveDirectory, projectDirectory } from "./paths.ts";
 import {
   eraseSession,
+  forgetOwnTemporary,
   forgetTemporary,
   keepSession,
   markExisting,
@@ -149,4 +150,99 @@ test("keepSession removes the mark, so the session is no longer deleted", () => 
   sweepTemporary(temp);
   assert.equal(files(ID).filter(existsSync).length, files(ID).length);
   assert.equal(keepSession("../../x"), false);
+});
+
+const markFile = (id: string): string =>
+  join(workspaceDirectory(FOLDER), "temporary", `${id}.json`);
+
+test("quit deletes the sessions of this Hive, keeps their marks, and leaves the sessions of another Hive", () => {
+  // Arrange
+  const { files } = setup();
+  markTemporary(FOLDER, ID);
+  write([...files(ID), ...files(OTHER)]);
+  writeFileSync(
+    markFile(OTHER),
+    JSON.stringify({ folder: FOLDER, pid: 2 ** 30 }),
+  );
+
+  // Act
+  forgetOwnTemporary();
+
+  // Assert
+  const left = (id: string): string[] =>
+    files(id)
+      .filter((path) => !path.includes(`${join("tmp", "claude")}`))
+      .filter(existsSync);
+  assert.deepEqual(left(ID), []);
+  assert.equal(existsSync(markFile(ID)), true, "the mark stays for the sweep");
+  assert.equal(left(OTHER).length, files(OTHER).length - 1);
+});
+
+test("a forget with keepMark deletes the session but leaves the mark, and a forget without it removes the mark", () => {
+  // Arrange
+  const { temp, files } = setup();
+  markTemporary(FOLDER, ID);
+  write(files(ID));
+
+  // Act and assert
+  forgetTemporary(ID, { temp, keepMark: true });
+  assert.deepEqual(files(ID).filter(existsSync), []);
+  assert.equal(existsSync(markFile(ID)), true);
+  forgetTemporary(ID, { temp });
+  assert.equal(existsSync(markFile(ID)), false);
+});
+
+test("a forget for an id without a mark deletes nothing", () => {
+  const { temp, files } = setup();
+  write(files(ID));
+  forgetTemporary(ID, { temp });
+  forgetTemporary("../../x", { temp });
+  assert.equal(files(ID).filter(existsSync).length, files(ID).length);
+});
+
+test("a kept session is not deleted any more", () => {
+  const { temp, files } = setup();
+  markTemporary(FOLDER, ID);
+  write(files(ID));
+  assert.equal(keepSession(ID), true);
+  assert.equal(existsSync(markFile(ID)), false);
+  forgetTemporary(ID, { temp });
+  assert.equal(files(ID).filter(existsSync).length, files(ID).length);
+  assert.equal(keepSession("../../x"), false);
+});
+
+test("only the folders of Claude Code in the system temp folder are cleaned", () => {
+  // Arrange
+  const { temp } = setup();
+  const scratch = join(temp, "claude-501", "project", ID, "a.output");
+  const plain = join(temp, "claude", "project", ID, "a.output");
+  const foreign = join(temp, "other", "project", ID, "a.output");
+  write([scratch, plain, foreign]);
+
+  // Act
+  eraseSession(FOLDER, ID, temp);
+
+  // Assert
+  assert.equal(existsSync(scratch), false);
+  assert.equal(existsSync(plain), false);
+  assert.equal(existsSync(foreign), true);
+});
+
+test("a mark with a wrong shape or a name that is not an id is ignored", () => {
+  // Arrange
+  const { temp, files } = setup();
+  markTemporary(FOLDER, ID);
+  write(files(ID));
+  writeFileSync(markFile(OTHER), "not json");
+  writeFileSync(join(workspaceDirectory(FOLDER), "temporary", "x.json"), "{}");
+  writeFileSync(
+    markFile("33333333-3333-4333-8333-333333333333"),
+    JSON.stringify({ folder: 7, pid: "a" }),
+  );
+
+  // Act
+  sweepTemporary(temp);
+
+  // Assert
+  assert.equal(files(ID).filter(existsSync).length, files(ID).length);
 });
