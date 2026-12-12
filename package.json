@@ -32,14 +32,14 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "electron": "^45.6.1",
+    "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "husky": "^9.1.7",
     "playwright-core": "^1.65.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.2"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
