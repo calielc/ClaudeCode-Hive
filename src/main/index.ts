@@ -1,5 +1,11 @@
 import { execFile } from "node:child_process";
-import { appendFileSync, existsSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,6 +35,7 @@ import { listBackground, readBackgroundDetail } from "./background";
 import { isAppUrl, isOpenable } from "./external-url";
 import { resolveFolder } from "./folder-path";
 import { hooksStatus, installHooks } from "./hooks";
+import { hiveDirectory } from "./paths";
 import { checkPluginPaths } from "./plugin-dirs";
 import { PtyManager } from "./pty";
 import { isReminderInput, ReminderStore } from "./reminders";
@@ -62,6 +69,7 @@ import {
   saveWorkspacePlugins,
   saveWorkspaceSettings,
   saveWorkspaceTabs,
+  workspaceDirectory,
 } from "./workspaces";
 
 const isMac = process.platform === "darwin";
@@ -814,6 +822,19 @@ function buildMenu(): void {
             click: () => sendNewSession(true),
           },
           { type: "separator" },
+          {
+            label: "Open Settings Folder",
+            click: () => void shell.openPath(hiveDirectory()),
+          },
+          {
+            label: "Open Workspace Settings Folder",
+            click: () => {
+              const folder = workspaceDirectory(activeWorkspace);
+              mkdirSync(folder, { recursive: true });
+              void shell.openPath(folder);
+            },
+          },
+          { type: "separator" },
           { role: isMac ? "close" : "quit" },
         ],
       },
@@ -855,11 +876,6 @@ function buildMenu(): void {
                 BrowserWindow.getFocusedWindow() ?? [...mainWindows][0];
               target?.webContents.send("plugins:edit");
             },
-          },
-          {
-            label: "Open plugins.json",
-            click: () =>
-              void shell.openPath(ensureWorkspacePluginFile(activeWorkspace)),
           },
         ],
       },
