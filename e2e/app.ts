@@ -108,12 +108,18 @@ export async function launchHive(
       ),
     close: async () => {
       // A close that never ends would block the whole run. After a few seconds, the process is ended by force.
+      // The timer must stop when the app has closed. A timer that runs on keeps the test process alive for its whole time.
+      let timer: NodeJS.Timeout | undefined;
       const closed = app.close().catch(() => undefined);
-      const timeout = new Promise<"timeout">((resolve) =>
-        setTimeout(() => resolve("timeout"), CLOSE_TIMEOUT_MS),
-      );
-      if ((await Promise.race([closed, timeout])) === "timeout") {
-        app.process().kill();
+      const timeout = new Promise<"timeout">((resolve) => {
+        timer = setTimeout(() => resolve("timeout"), CLOSE_TIMEOUT_MS);
+      });
+      try {
+        if ((await Promise.race([closed, timeout])) === "timeout") {
+          app.process().kill();
+        }
+      } finally {
+        clearTimeout(timer);
       }
       fixture.cleanup();
     },
