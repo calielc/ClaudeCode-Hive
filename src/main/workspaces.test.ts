@@ -327,3 +327,53 @@ test("an atomic write replaces the file and leaves no temporary file", () => {
   assert.equal(readFileSync(file, "utf8"), "two");
   assert.deepEqual(readdirSync(folder), ["data.json"]);
 });
+
+test("a lock file that is empty, broken or has no pid is taken over", () => {
+  for (const content of ["", "{not json", "{}", '{"pid":"x"}', "[1]"]) {
+    // Arrange
+    const root = setup();
+    const file = join(workspaceDirectory(ONE, root), "lock");
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, content);
+
+    // Act
+    const result = acquireLock(ONE, root, 222, () => true);
+
+    // Assert
+    assert.deepEqual(result, { ok: true }, content);
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).pid, 222, content);
+  }
+});
+
+test("the same Hive can take its own lock again", () => {
+  const root = setup();
+  assert.deepEqual(
+    acquireLock(ONE, root, 111, () => true),
+    { ok: true },
+  );
+  assert.deepEqual(
+    acquireLock(ONE, root, 111, () => true),
+    { ok: true },
+  );
+});
+
+test("giving back a lock keeps the lock of another Hive", () => {
+  // Arrange
+  const root = setup();
+  acquireLock(ONE, root, 111, () => true);
+
+  // Act
+  releaseLock(ONE, root, 222);
+
+  // Assert
+  assert.equal(existsSync(join(workspaceDirectory(ONE, root), "lock")), true);
+  releaseLock(ONE, root, 111);
+  assert.equal(existsSync(join(workspaceDirectory(ONE, root), "lock")), false);
+});
+
+test("giving back a workspace that this Hive does not hold changes nothing", () => {
+  const root = setup();
+  acquireLock(ONE, root, 111, () => true);
+  releaseWorkspace(ONE, root);
+  assert.equal(existsSync(join(workspaceDirectory(ONE, root), "lock")), true);
+});

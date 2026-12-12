@@ -111,3 +111,30 @@ test("the monitor reports a change, but not the first snapshot", async () => {
   await poll();
   assert.equal(changes.length, 2, "no change gives no report");
 });
+
+test("the monitor polls every second and stops when it is told to", async (t) => {
+  // Arrange
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  home();
+  writeStatus("a", { state: "ready" });
+  const changes: [string, SessionState | undefined, SessionState][] = [];
+  const monitor = new StatusMonitor((id, previous, next) => {
+    changes.push([id, previous, next]);
+  });
+  const settle = (): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, 60));
+
+  // Act and assert
+  monitor.start();
+  await settle();
+  writeStatus("a", { state: "working" });
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(changes, [["a", "ready", "working"]]);
+
+  monitor.stop();
+  writeStatus("a", { state: "waiting" });
+  t.mock.timers.tick(5000);
+  await settle();
+  assert.equal(changes.length, 1, "a stopped monitor does not poll");
+});
