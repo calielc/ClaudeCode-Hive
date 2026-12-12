@@ -877,11 +877,6 @@ function buildMenu(): void {
               target?.webContents.send("plugins:edit");
             },
           },
-          {
-            label: "Open plugins.json",
-            click: () =>
-              void shell.openPath(ensureWorkspacePluginFile(activeWorkspace)),
-          },
         ],
       },
       { role: "windowMenu" },

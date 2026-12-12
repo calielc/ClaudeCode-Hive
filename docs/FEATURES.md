@@ -79,7 +79,7 @@ Hive keeps the data of each workspace in `~/.claude-sessions/workspace-<folder n
 
 ### Plugins for each workspace
 
-Sessions can load Claude Code plugins, and the plugins belong to the workspace. The menu "Plugins", "Plugin Directories…" opens a dialog with the list of the open workspace. Each path has a field and a "Browse…" button for the folder picker. "+ Add plugin directory" adds a path, and a cross removes one. A path that does not exist has a red border. "Save" writes the file, "Cancel" and Escape drop the changes, and "Open the JSON file" opens the file in your editor. The menu item "Open plugins.json" does the same.
+Sessions can load Claude Code plugins, and the plugins belong to the workspace. The menu "Plugins", "Plugin Directories…" opens a dialog with the list of the open workspace. Each path has a field and a "Browse…" button for the folder picker. "+ Add plugin directory" adds a path, and a cross removes one. A path that does not exist has a red border. "Save" writes the file, "Cancel" and Escape drop the changes, and "Open the JSON file" opens the file in your editor. "Open Workspace Settings Folder" in the File menu opens the folder that holds the file.
 
 The file is `plugins.json` in the folder of the workspace, and you can also edit it by hand. It is a list of plugin directories or `.zip` files (`~` is the home folder):
 

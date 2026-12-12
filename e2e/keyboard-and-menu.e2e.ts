@@ -31,6 +31,15 @@ describe("the keyboard and the right-click menu", () => {
     assert.ok(labels?.includes("Open Workspace Settings Folder"));
   });
 
+  test("the Plugins menu has the dialog and no separate item for plugins.json", async () => {
+    const labels = await hive.app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()
+        ?.items.find((item) => item.label === "Plugins")
+        ?.submenu?.items.map((item) => item.label),
+    );
+    assert.deepEqual(labels, ["Plugin Directories…"]);
+  });
+
   test("opens a session from the list with the keyboard", async () => {
     const target = row(hive.page, "Write release notes");
     await target.focus();
