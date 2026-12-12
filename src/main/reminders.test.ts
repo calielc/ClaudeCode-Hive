@@ -127,3 +127,33 @@ test("a reminder in the past fires when it is set, and a broken file reads as em
   store.set({ ...base, at: Date.now() - 1000 });
   assert.deepEqual(fires, ["a"]);
 });
+
+test("the store checks at the start and at each tick, and it stops when it is told to", async (t) => {
+  // Arrange
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const dir = mkdtempSync(join(tmpdir(), "hive-reminders-"));
+  const file = join(dir, "reminders.json");
+  const fires: string[] = [];
+  const store = new ReminderStore(
+    (fired) => fires.push(...fired.map((item) => item.id)),
+    () => undefined,
+    1000,
+    file,
+  );
+  const settle = (): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, 60));
+
+  // Act and assert: one reminder is due only after a short time
+  store.set({ ...base, id: "soon", at: Date.now() + 30 });
+  store.start();
+  assert.deepEqual(fires, []);
+  await settle();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(fires, ["soon"]);
+
+  store.stop();
+  store.set({ ...base, id: "later", at: Date.now() + 30 });
+  await settle();
+  t.mock.timers.tick(5000);
+  assert.deepEqual(fires, ["soon"], "a stopped store does not tick");
+});
