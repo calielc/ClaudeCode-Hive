@@ -1,0 +1,29 @@
+{
+  "all": true,
+  "src": ["src", "scripts"],
+  "include": ["src/main/**/*.ts", "src/renderer/*.ts", "scripts/*.ts"],
+  "exclude": [
+    "**/*.test.ts",
+    "**/*.d.ts",
+    "src/main/index.ts",
+    "src/main/hooks.ts",
+    "src/main/search.ts",
+    "src/main/search.worker.ts",
+    "src/renderer/actions.ts",
+    "src/renderer/state.ts",
+    "src/renderer/terminals.ts",
+    "src/renderer/badge.ts",
+    "src/renderer/themes.ts",
+    "scripts/coverage-summary.ts",
+    "scripts/dist.ts",
+    "scripts/e2e-docker.ts",
+    "scripts/start.ts"
+  ],
+  "reporter": ["text", "json-summary"],
+  "reports-dir": "coverage",
+  "check-coverage": true,
+  "lines": 85,
+  "statements": 85,
+  "functions": 85,
+  "branches": 80
+}
