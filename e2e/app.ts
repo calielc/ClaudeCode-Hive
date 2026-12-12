@@ -35,6 +35,9 @@ export function workspaceFolder(fixture: Fixture, folder: string): string {
 }
 
 /** A running Hive with a fixture, and a few helpers to read it. */
+/** The time that the app has to close before the test run ends its process. */
+const CLOSE_TIMEOUT_MS = 15_000;
+
 export interface Hive {
   app: ElectronApplication;
   page: Page;
@@ -104,7 +107,14 @@ export async function launchHive(
         id,
       ),
     close: async () => {
-      await app.close().catch(() => undefined);
+      // A close that never ends would block the whole run. After a few seconds, the process is ended by force.
+      const closed = app.close().catch(() => undefined);
+      const timeout = new Promise<"timeout">((resolve) =>
+        setTimeout(() => resolve("timeout"), CLOSE_TIMEOUT_MS),
+      );
+      if ((await Promise.race([closed, timeout])) === "timeout") {
+        app.process().kill();
+      }
       fixture.cleanup();
     },
   };

@@ -9,6 +9,28 @@ export interface HookGroup {
   hooks?: HookEntry[];
 }
 
+/**
+ * Reads the text of the settings file of Claude Code. An empty text counts as empty settings.
+ * A text that is not a JSON object gives `invalid`, so the install never replaces a file that it cannot read.
+ */
+export function parseSettingsText(text: string): {
+  settings: Json;
+  invalid: boolean;
+} {
+  if (text.trim() === "") {
+    return { settings: {}, invalid: false };
+  }
+  try {
+    const value: unknown = JSON.parse(text);
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      return { settings: value as Json, invalid: false };
+    }
+  } catch {
+    // Not valid JSON.
+  }
+  return { settings: {}, invalid: true };
+}
+
 /** The hook events that Hive installs, and the state that each one reports. */
 export const EVENTS: Record<string, string> = {
   SessionStart: "ready",

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type {
   AppInit,
   GlobalSettings,
@@ -120,7 +121,13 @@ function baseWindow(
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event, url) => {
-    if (!isAppUrl(url, process.env.ELECTRON_RENDERER_URL)) {
+    if (
+      !isAppUrl(
+        url,
+        process.env.ELECTRON_RENDERER_URL,
+        pathToFileURL(join(__dirname, "../renderer/index.html")).href,
+      )
+    ) {
       event.preventDefault();
       openExternal(url);
     }
@@ -500,6 +507,10 @@ function registerIpc(): void {
     ) {
       throw new Error("The plugin settings have the wrong shape.");
     }
+    // The other saves of a workspace check this too. Another Hive can own the workspace, and its file is not ours.
+    if (!holds(folder)) {
+      throw new Error("This workspace is open in another Hive.");
+    }
     saveWorkspacePlugins(folder, paths);
   });
   ipcMain.handle("plugins:check", (_event, folder: unknown, paths: unknown) =>
@@ -578,6 +589,10 @@ function registerIpc(): void {
     async (event, folder: string, id: string, title: string) => {
       // A session with a running process is open in a tab, so only a closed session can go.
       if (typeof folder !== "string" || typeof id !== "string") {
+        return false;
+      }
+      // The page only offers Delete for a closed session, but it can show another workspace than the one that owns the process.
+      if (ptys.runningIds().includes(id)) {
         return false;
       }
       const window = BrowserWindow.fromWebContents(event.sender);

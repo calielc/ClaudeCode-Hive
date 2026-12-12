@@ -19,15 +19,29 @@ test("other kinds of link are refused", () => {
 });
 
 test("the pages of the app are not treated as outside links", () => {
-  assert.ok(
-    isAppUrl(
-      "file:///Applications/Hive.app/Contents/Resources/app.asar/out/renderer/index.html#/terminal/x",
-      undefined,
-    ),
-  );
+  const page =
+    "file:///Applications/Hive.app/Contents/Resources/app.asar/out/renderer/index.html";
+  assert.ok(isAppUrl(`${page}#/terminal/x`, undefined, page));
+  assert.ok(isAppUrl(page, undefined, page));
   assert.ok(
     isAppUrl("http://localhost:5173/#/terminal/x", "http://localhost:5173"),
   );
   assert.ok(!isAppUrl("https://claude.ai/login", "http://localhost:5173"));
   assert.ok(!isAppUrl("http://localhost:3000/", "http://localhost:5173"));
+});
+
+test("another local file is not a page of the app", () => {
+  const page =
+    "file:///Applications/Hive.app/Contents/Resources/app.asar/out/renderer/index.html";
+  assert.ok(!isAppUrl("file:///etc/hosts.html", undefined, page));
+  assert.ok(!isAppUrl("file:///tmp/evil.html#/terminal/x", undefined, page));
+  assert.ok(
+    !isAppUrl(
+      "file:///Applications/Hive.app/Contents/Resources/app.asar/out/renderer/other.html",
+      undefined,
+      page,
+    ),
+  );
+  // Without the address of the built page, no file counts.
+  assert.ok(!isAppUrl(page, undefined));
 });

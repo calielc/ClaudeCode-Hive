@@ -584,6 +584,7 @@ function UsageBars() {
           >
             Install hooks
           </button>
+          {hooks?.error && <div className="usage-error">{hooks.error}</div>}
         </div>
       )}
     </div>

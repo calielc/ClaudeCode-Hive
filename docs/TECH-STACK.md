@@ -114,7 +114,7 @@ A worker thread reads the files, 4 at a time. The search takes about 1.1 seconds
 The "Install hooks" button calls `installHooks()` in `src/main/hooks.ts`. The function does these steps:
 
 - It writes `hook.cjs` and `statusline-tap.cjs` into `~/.claude-sessions`.
-- It saves `~/.claude/settings.json` as `settings.json.bak-hive`.
+- It stops with a message when `~/.claude/settings.json` is not valid JSON. Otherwise it saves the file as `settings.json.bak-hive` once, keeps that first backup, and writes the new settings by a rename.
 - It removes the older hook entries of Hive, also those of the former Python version. It keeps all other hooks and settings.
 - It adds one hook for each of `SessionStart` (ready), `UserPromptSubmit` (working), `PreToolUse` (working), `Notification` (waiting), `Stop` (ready) and `SessionEnd` (deletes the status file).
 - It ignores a `Notification` of type `idle_prompt`, because the turn is already finished.
@@ -124,7 +124,7 @@ The scripts run with the real `node` that the login shell finds. Without Node, t
 
 ## 9. Security
 
-`contextIsolation` and `sandbox` are on. The page has a content security policy. A link never opens an app window. The app blocks navigation away from itself. The link then goes to the system browser, but only for `http`, `https` and `mailto`.
+`contextIsolation` and `sandbox` are on. The page has a content security policy. `index.html` is loose for the dev server (inline scripts and a web socket for hot reload), and the build makes it strict: `script-src 'self'` and `connect-src 'self'` (`electron.vite.config.ts`, checked by `e2e/security.e2e.ts`). A link never opens an app window. The app blocks navigation away from itself, and the only local page that it allows is its own built `index.html`. The link then goes to the system browser, but only for `http`, `https` and `mailto`.
 
 ## 10. Performance numbers
 
@@ -139,7 +139,7 @@ The scripts run with the real `node` that the login shell finds. Without Node, t
 - A new install of Electron resets this change. The next `npm run dev` sets it again.
 - After the start, the interface reloads hot. If you change a file with the app state, the page reloads and the tabs come back.
 - `npm run dev:watch` also restarts the whole app after a change in the main process. A restart ends all terminals. Do not use it for Hive inside Hive.
-- `npm test` runs 335 unit tests. They cover the placement rules, the font size, the width of the left panel, the usage forecast and bar color, the tab reorder, the saved session, formatting, the scanner, the search, the paths, the link rules, the agent transcripts and the agent list, the background tasks and the cron schedule, the status and usage files, the merge of the hook settings, the update check, and the version rules of the releases (also against a real git repository).
+- `npm test` runs 337 unit tests. They cover the placement rules, the font size, the width of the left panel, the usage forecast and bar color, the tab reorder, the saved session, formatting, the scanner, the search, the paths, the link rules, the agent transcripts and the agent list, the background tasks and the cron schedule, the status and usage files, the merge of the hook settings, the update check, and the version rules of the releases (also against a real git repository).
 - `npm run test:e2e` builds the app and runs the end-to-end tests. They start the real app, so they need a screen. See section 12.3.
 - `npm run typecheck`, `npm run lint`, `npm run build` and `npm run dist` (an installer for the current system, with a draft version, see section 14.1) are also available. `npm run lint:fix` formats the code and applies the safe fixes.
 - The installers are not signed with a trusted certificate, because none exists. Section 14 has the details. On macOS, open the app with a right click and "Open".
@@ -185,6 +185,7 @@ The tests in `e2e/` start the built app (`out/main/index.js`) with Playwright an
 - The tests read the state of the page with `window.__hive`. This needs `HIVE_DEBUG=1`, which the launcher sets.
 - Use `eventually()` from `e2e/app.ts` for anything that changes after a delay, such as the list of agents, which refreshes every 2 seconds. Do not use fixed sleeps.
 - The files run one at a time. Each file starts and closes its own app, and a run takes about 10 seconds on a developer machine.
+- A test has 120 seconds (`--test-timeout`). `close()` in `e2e/app.ts` ends the process of the app by force when the app does not close within 15 seconds, and the CI job has 20 minutes. A hang then fails the run and does not block it.
 - On Linux, the tests need a screen. Run them with `xvfb-run`. The launcher adds `--no-sandbox` on Linux.
 - The path of the repository must not contain a space, because the fake command is part of a shell command line.
 

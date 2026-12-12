@@ -75,7 +75,7 @@ Hive reads session status and usage limits from files that Claude Code writes th
 
 - It copies two small Node scripts to `~/.claude-sessions`.
 - It adds hooks to `~/.claude/settings.json` and wraps your status line command. The original status line command still runs with the same input.
-- It saves a backup of the settings file as `settings.json.bak-hive`, and it replaces the hooks of the older Python version. You can click the button again safely.
+- It saves the first backup of the settings file as `settings.json.bak-hive` and keeps it on later clicks, and it replaces the hooks of the older Python version. A settings file that is not valid JSON stays as it is, and the panel says so. You can click the button again safely.
 
 Without the hooks, every session shows as ready and the usage bars stay empty.
 
