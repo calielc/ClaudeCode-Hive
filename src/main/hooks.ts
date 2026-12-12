@@ -9,22 +9,31 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import type { HooksStatus } from "@shared/types";
-import { hooksStatusOf, type Json, mergeSettings } from "./hooks-settings";
+import {
+  hooksStatusOf,
+  type Json,
+  mergeSettings,
+  parseSettingsText,
+} from "./hooks-settings";
 import { claudeDirectory, hiveDirectory } from "./paths";
 import hookScript from "./scripts/hook.cjs?raw";
 import tapScript from "./scripts/statusline-tap.cjs?raw";
+import { writeFileAtomic } from "./workspaces";
 
 const settingsFile = (): string => join(claudeDirectory(), "settings.json");
 const hookFile = (): string => join(hiveDirectory(), "hook.cjs");
 const tapFile = (): string => join(hiveDirectory(), "statusline-tap.cjs");
 
-function readSettings(): Json {
+/** A missing file counts as empty settings. A file that is not valid JSON gives `invalid`. */
+function readSettingsFile(): { settings: Json; invalid: boolean } {
   try {
-    return JSON.parse(readFileSync(settingsFile(), "utf8")) as Json;
+    return parseSettingsText(readFileSync(settingsFile(), "utf8"));
   } catch {
-    return {};
+    return { settings: {}, invalid: false };
   }
 }
+
+const readSettings = (): Json => readSettingsFile().settings;
 
 /** A `node` that Claude Code can run. Hooks run often, so real Node (fast start) is better than Electron as Node. */
 function findNode(): string | undefined {
@@ -64,17 +73,27 @@ export function hooksStatus(): HooksStatus {
 /**
  * Installs the status hooks and the usage status line wrapper into the Claude Code settings.
  * It saves a backup first, replaces the hooks of the older Python version, and is safe to run again.
+ * A settings file that is not valid JSON stays as it is, and the answer says why.
  */
 export function installHooks(): HooksStatus {
+  const { settings, invalid } = readSettingsFile();
+  if (invalid) {
+    return {
+      ...hooksStatus(),
+      error:
+        "The settings file of Claude Code is not valid JSON. Fix it, then install again.",
+    };
+  }
   mkdirSync(hiveDirectory(), { recursive: true });
   writeFileSync(hookFile(), hookScript);
   writeFileSync(tapFile(), tapScript);
   chmodSync(hookFile(), 0o755);
   chmodSync(tapFile(), 0o755);
 
-  const settings = readSettings();
-  if (existsSync(settingsFile())) {
-    copyFileSync(settingsFile(), `${settingsFile()}.bak-hive`);
+  // The first backup holds the settings from before Hive. Later installs keep it.
+  const backup = `${settingsFile()}.bak-hive`;
+  if (existsSync(settingsFile()) && !existsSync(backup)) {
+    copyFileSync(settingsFile(), backup);
   }
 
   const { settings: merged, originalStatusLine } = mergeSettings(settings, {
@@ -90,6 +109,6 @@ export function installHooks(): HooksStatus {
   }
 
   mkdirSync(claudeDirectory(), { recursive: true });
-  writeFileSync(settingsFile(), `${JSON.stringify(merged, null, 2)}\n`);
+  writeFileAtomic(settingsFile(), `${JSON.stringify(merged, null, 2)}\n`);
   return hooksStatus();
 }

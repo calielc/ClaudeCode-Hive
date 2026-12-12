@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { PtyAttachOptions, PtyAttachResult, PtyExit } from "@shared/types";
 import * as nodePty from "node-pty";
+import { SAFE_ID } from "./agents";
 import { existingPluginDirs, pluginFlags } from "./plugin-dirs";
 import { withoutSessionMarkers } from "./pty-env";
 import { readWorkspacePlugins } from "./workspaces";
@@ -69,6 +70,10 @@ export class PtyManager {
 
   /** Starts the session when it does not run yet. Gives back what it printed so far. */
   attach(id: string, options: PtyAttachOptions): PtyAttachResult {
+    // The id is part of a shell command line.
+    if (!SAFE_ID.test(id)) {
+      throw new Error("The session id is not valid.");
+    }
     const existing = this.running.get(id);
     if (existing) {
       return { buffer: existing.buffer, created: false };
@@ -124,6 +129,12 @@ export class PtyManager {
       running.flushTimer ??= setTimeout(() => this.flush(id), FLUSH_MS);
     });
     child.onExit(({ exitCode }) => {
+      // A tab can close and open again before the old process ends. Then the id belongs to a new process, and the
+      // late exit of the old one must not touch it.
+      const owner = this.running.get(id);
+      if (owner !== undefined && owner !== running) {
+        return;
+      }
       // node-pty calls this from native code. An exception that leaves it aborts the whole app.
       try {
         this.flush(id);

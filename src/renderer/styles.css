@@ -646,6 +646,11 @@ button {
   color: var(--muted);
 }
 
+.usage-error {
+  margin-top: 4px;
+  color: #ff7b72;
+}
+
 .link {
   padding: 0;
   background: none;

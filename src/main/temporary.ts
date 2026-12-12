@@ -1,16 +1,12 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeDirectory, hiveDirectory, projectDirectory } from "./paths.ts";
-import { workspaceDirectories, workspaceDirectory } from "./workspaces.ts";
+import {
+  workspaceDirectories,
+  workspaceDirectory,
+  writeFileAtomic,
+} from "./workspaces.ts";
 
 /**
  * A temporary session leaves nothing behind: Hive deletes what Claude Code saved about it when its process ends.
@@ -32,9 +28,8 @@ interface Mark {
 }
 
 function writeMark(folder: string, id: string): void {
-  mkdirSync(markDirectory(folder), { recursive: true });
   const mark: Mark = { folder, pid: process.pid };
-  writeFileSync(markFile(folder, id), JSON.stringify(mark));
+  writeFileAtomic(markFile(folder, id), JSON.stringify(mark));
 }
 
 export function markTemporary(folder: string, id: string): boolean {
@@ -135,8 +130,7 @@ function removeFromHistory(id: string): void {
   });
   if (kept.length !== lines.length) {
     // A rename replaces the file in one step, so a reader never sees half a file.
-    writeFileSync(`${file}.hive-tmp`, kept.join("\n"));
-    renameSync(`${file}.hive-tmp`, file);
+    writeFileAtomic(file, kept.join("\n"));
   }
 }
 
@@ -144,7 +138,14 @@ function removeFromHistory(id: string): void {
 function removeScratch(id: string, temp: string): void {
   for (const root of readdirSync(temp, { withFileTypes: true })) {
     if (root.isDirectory() && /^claude(-\d+)?$/.test(root.name)) {
-      for (const project of readdirSync(join(temp, root.name))) {
+      let projects: string[];
+      try {
+        projects = readdirSync(join(temp, root.name));
+      } catch {
+        // On a shared system, the folder can belong to another user. It holds nothing of this session.
+        continue;
+      }
+      for (const project of projects) {
         remove(join(temp, root.name, project, id));
       }
     }

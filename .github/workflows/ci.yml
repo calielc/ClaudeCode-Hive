@@ -38,6 +38,8 @@ jobs:
   e2e:
     name: End-to-end tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # A normal run takes about 3 minutes. A hang must not hold a runner for the default 6 hours.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

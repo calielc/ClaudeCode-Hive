@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -31,6 +32,7 @@ import {
   workspaceDirectories,
   workspaceDirectory,
   workspaceName,
+  writeFileAtomic,
 } from "./workspaces";
 
 function setup(): string {
@@ -310,4 +312,18 @@ test("a tab comes back when its process runs or its session has a transcript", (
 test("normalizeFolder removes a closing separator and keeps the root", () => {
   assert.equal(normalizeFolder("/a/b/"), resolve("/a/b"));
   assert.equal(normalizeFolder("/"), resolve("/"));
+});
+
+test("an atomic write replaces the file and leaves no temporary file", () => {
+  // Arrange
+  const folder = join(setup(), "area");
+  const file = join(folder, "data.json");
+
+  // Act
+  writeFileAtomic(file, "one");
+  writeFileAtomic(file, "two");
+
+  // Assert
+  assert.equal(readFileSync(file, "utf8"), "two");
+  assert.deepEqual(readdirSync(folder), ["data.json"]);
 });

@@ -94,6 +94,8 @@ export interface UsageSnapshot {
 export interface HooksStatus {
   hooksInstalled: boolean;
   usageInstalled: boolean;
+  /** Why the install did nothing, for example a settings file that is not valid JSON. */
+  error?: string;
 }
 
 export interface PtyAttachOptions {

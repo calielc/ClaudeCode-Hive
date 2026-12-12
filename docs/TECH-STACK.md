@@ -1,6 +1,6 @@
 # Hive: tech stack and architecture
 
-This file describes how Hive is built, how to run and test it, and why. `docs/FEATURES.md` describes the product side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `94ac888`.
+This file describes how Hive is built, how to run and test it, and why. `docs/FEATURES.md` describes the product side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `baa0e73`.
 
 ## 1. Stack
 
@@ -52,6 +52,9 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/renderer/font-size.ts`: the limits of the font size, and the rule that turns wheel movement into steps, with one named notch for each kind of input (wheel, macOS wheel and pinch). `main.tsx` listens for Ctrl and the wheel in every window, and it tracks whether a real Control key is held to tell a pinch from a wheel, and `applyFontSize` in `terminals.ts` gives all terminals the size.
 - `src/renderer/session-persist.ts`: the shape of the saved tabs and the parse that drops a bad value.
 - `src/renderer/badge.ts`: draws the badge image for the number of waiting sessions.
+- `src/renderer/App.tsx`: the root of the page. It starts the polling, handles the menu events and the keys, and shows the left panel and the panes.
+- `src/renderer/usage-forecast.ts`, `usage-color.ts` and `sidebar-width.ts`: the usage forecast and its label, the color of a usage bar, and the limits of the left panel width.
+- `src/renderer/components/StateDot.tsx`: the state cell, with its text label.
 - `src/renderer/components/`: `WorkspaceBlocked` (the notice for a workspace that another Hive owns), `Sidebar`, `SidebarSplitter` (the width of the left panel), `Panes` (top bar, tabs, panes, splitters), `AgentView` (agent and shell list, agent transcript and shell output), `ContextMenu`, `Toasts` (the reminders that fired), `PluginsDialog` (the plugins of the open workspace), `UndockedView`, `reorder` and `a11y`.
 - `src/renderer/reminder-time.ts`: the presets, tomorrow morning and the text of a reminder time.
 - `src/renderer/themes.ts`, `format.ts`, `shortcuts.ts` and `styles.css`: themes and tag colors, formatting, keys and styles.
@@ -61,7 +64,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `scripts/make-icon.cjs`: draws `build/icon.png`. Run it with `npx electron scripts/make-icon.cjs`.
 - `scripts/next-version.ts`, `git-version.ts` and `release-version.ts`: the rules for the version of a release, the reading of git, and the command that the release workflow runs. `scripts/dist.ts` builds a local installer with a draft version. See section 14.
 - `biome.json`, `.editorconfig`, `.gitattributes` and `.husky/pre-commit`: the lint and the style, the line endings and the commit hook. See section 11.1.
-- `.github/`: the workflows `ci.yml`, `audit.yml`, `release.yml`, `installers.yml` and `pr-title.yml`, and the files `CODEOWNERS` and `dependabot.yml`. See section 13.
+- `.github/`: the workflows `ci.yml`, `audit.yml`, `release.yml`, `installers.yml`, `pr-title.yml` and `pii-scan.yml`, and the files `CODEOWNERS`, `dependabot.yml` and `.gitleaks.toml`. See section 13.
 - `scripts/brand-electron.cjs`: gives the dev `Electron.app` the name and the icon of Hive. `npm run dev` runs it first.
 
 ## 4. Data sources and formats
@@ -89,7 +92,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `workspace:open`, `reminders:list`, `reminders:set`, `reminders:remove`, `sessions:delete`, `sessions:setTemporary`, `app:resolveFolder`, `clipboard:write`, `clipboard:read`, `pty:attach` and `update:get`.
 - Two calls that the preload makes at start and waits for: `app:home` and `app:init`. `app:home` returns the home folder from the operating system, not from the `HOME` variable. A shell can set `HOME` to a path style that Windows does not use. `app:init` gives the global settings and the open workspace (or the pid that blocks it), so the first render has its settings. An undocked window sends `readonly`, so it never takes a lock.
 - Messages without an answer: `tabs:setOpen`, `app:openExternal`, `app:openFolder`, `plugins:openFile`, `workspace:release`, `workspace:saveSettings`, `workspace:saveTabs`, `global:save`, `badge:set`, `theme:menu`, `layout:menu`, `sessions:temporary`, `pty:write`, `pty:resize`, `pty:kill`, `windows:undock`, `windows:dock` and `windows:setTitle`.
-- Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `menu:newSession`, `plugins:edit`, `workspace:settings`, `reminders:changed`, `reminders:open` and `update:available`.
+- Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `theme:set`, `shortcut:cycle`, `menu:newSession`, `plugins:edit`, `workspace:settings`, `reminders:changed`, `reminders:open` and `update:available`.
 
 ## 6. Terminal lifecycle
 
@@ -111,7 +114,7 @@ A worker thread reads the files, 4 at a time. The search takes about 1.1 seconds
 The "Install hooks" button calls `installHooks()` in `src/main/hooks.ts`. The function does these steps:
 
 - It writes `hook.cjs` and `statusline-tap.cjs` into `~/.claude-sessions`.
-- It saves `~/.claude/settings.json` as `settings.json.bak-hive`.
+- It stops with a message when `~/.claude/settings.json` is not valid JSON. Otherwise it saves the file as `settings.json.bak-hive` once, keeps that first backup, and writes the new settings by a rename.
 - It removes the older hook entries of Hive, also those of the former Python version. It keeps all other hooks and settings.
 - It adds one hook for each of `SessionStart` (ready), `UserPromptSubmit` (working), `PreToolUse` (working), `Notification` (waiting), `Stop` (ready) and `SessionEnd` (deletes the status file).
 - It ignores a `Notification` of type `idle_prompt`, because the turn is already finished.
@@ -121,7 +124,7 @@ The scripts run with the real `node` that the login shell finds. Without Node, t
 
 ## 9. Security
 
-`contextIsolation` and `sandbox` are on. The page has a content security policy. A link never opens an app window. The app blocks navigation away from itself. The link then goes to the system browser, but only for `http`, `https` and `mailto`.
+`contextIsolation` and `sandbox` are on. The page has a content security policy. `index.html` is loose for the dev server (inline scripts and a web socket for hot reload), and the build makes it strict: `script-src 'self'` and `connect-src 'self'` (`electron.vite.config.ts`, checked by `e2e/security.e2e.ts`). A link never opens an app window. The app blocks navigation away from itself, and the only local page that it allows is its own built `index.html`. The link then goes to the system browser, but only for `http`, `https` and `mailto`.
 
 ## 10. Performance numbers
 
@@ -136,7 +139,7 @@ The scripts run with the real `node` that the login shell finds. Without Node, t
 - A new install of Electron resets this change. The next `npm run dev` sets it again.
 - After the start, the interface reloads hot. If you change a file with the app state, the page reloads and the tabs come back.
 - `npm run dev:watch` also restarts the whole app after a change in the main process. A restart ends all terminals. Do not use it for Hive inside Hive.
-- `npm test` runs 276 unit tests. They cover the placement rules, the font size, the width of the left panel, the usage forecast and bar color, the tab reorder, the saved session, formatting, the scanner, the search, the paths, the link rules, the agent transcripts and the agent list, the background tasks and the cron schedule, the status and usage files, the merge of the hook settings, the update check, and the version rules of the releases (also against a real git repository).
+- `npm test` runs 337 unit tests. They cover the placement rules, the font size, the width of the left panel, the usage forecast and bar color, the tab reorder, the saved session, formatting, the scanner, the search, the paths, the link rules, the agent transcripts and the agent list, the background tasks and the cron schedule, the status and usage files, the merge of the hook settings, the update check, and the version rules of the releases (also against a real git repository).
 - `npm run test:e2e` builds the app and runs the end-to-end tests. They start the real app, so they need a screen. See section 12.3.
 - `npm run typecheck`, `npm run lint`, `npm run build` and `npm run dist` (an installer for the current system, with a draft version, see section 14.1) are also available. `npm run lint:fix` formats the code and applies the safe fixes.
 - The installers are not signed with a trusted certificate, because none exists. Section 14 has the details. On macOS, open the app with a right click and "Open".
@@ -182,6 +185,7 @@ The tests in `e2e/` start the built app (`out/main/index.js`) with Playwright an
 - The tests read the state of the page with `window.__hive`. This needs `HIVE_DEBUG=1`, which the launcher sets.
 - Use `eventually()` from `e2e/app.ts` for anything that changes after a delay, such as the list of agents, which refreshes every 2 seconds. Do not use fixed sleeps.
 - The files run one at a time. Each file starts and closes its own app, and a run takes about 10 seconds on a developer machine.
+- A test has 120 seconds (`--test-timeout`). `close()` in `e2e/app.ts` ends the process of the app by force when the app does not close within 15 seconds, and the CI job has 20 minutes. A hang then fails the run and does not block it.
 - On Linux, the tests need a screen. Run them with `xvfb-run`. The launcher adds `--no-sandbox` on Linux.
 - The path of the repository must not contain a space, because the fake command is part of a shell command line.
 

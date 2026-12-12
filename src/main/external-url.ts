@@ -7,13 +7,24 @@ export function isOpenable(url: string): boolean {
   }
 }
 
-/** True for the pages of the app itself (the dev server or the built files). Everything else is a link to the outside. */
+/**
+ * True for the pages of the app itself: the dev server, or the one built page `pageUrl` (the `file:` address of
+ * `index.html`, with any hash). Every other address, also a `file:` address of another file, is a link to the outside.
+ */
 export function isAppUrl(
   url: string,
   rendererUrl: string | undefined,
+  pageUrl?: string,
 ): boolean {
-  if (url.startsWith("file://")) {
-    return true;
+  if (url.startsWith("file:")) {
+    if (!pageUrl) {
+      return false;
+    }
+    try {
+      return new URL(url).pathname === new URL(pageUrl).pathname;
+    } catch {
+      return false;
+    }
   }
   return Boolean(rendererUrl && url.startsWith(rendererUrl));
 }
