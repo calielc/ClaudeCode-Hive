@@ -67,3 +67,9 @@ export function countdown(
 export function abbreviatePath(path: string, home: string): string {
   return home && path.startsWith(home) ? `~${path.slice(home.length)}` : path;
 }
+
+/** The title of a branch: the name that the user gave, or the title of the parent with a note. */
+export function branchTitle(name: string, parentTitle: string): string {
+  const trimmed = name.trim();
+  return trimmed === "" ? `Branch of ${parentTitle}` : trimmed;
+}

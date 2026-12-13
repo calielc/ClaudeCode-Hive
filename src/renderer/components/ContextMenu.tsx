@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   activateTab,
+  branchSession,
   closeTab,
   deleteSession,
   dock,
@@ -202,6 +203,13 @@ export function ContextMenu() {
                 Undock into its own window
               </button>
             )}
+            <button
+              type="button"
+              className="menu-item"
+              onClick={run(() => branchSession(tab.id))}
+            >
+              Branch session
+            </button>
             <button
               type="button"
               className="menu-item"

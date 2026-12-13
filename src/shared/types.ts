@@ -119,6 +119,18 @@ export interface PtyAttachOptions {
   resume: boolean;
   cols: number;
   rows: number;
+  /** The id of a session to branch from. The process then starts as a copy of that session under the new id. */
+  forkOf?: string;
+}
+
+/** A branch of a session: the user ran `/branch`, or chose "Branch session". The page opens the new tab. */
+export interface PtyBranch {
+  /** The session that stays as it is. */
+  parentId: string;
+  /** The id of the new session. */
+  id: string;
+  /** The name that the user gave after `/branch`, or an empty text. */
+  name: string;
 }
 
 export interface PtyAttachResult {
@@ -240,6 +252,9 @@ export interface HiveApi {
     write(id: string, data: string): void;
     resize(id: string, cols: number, rows: number): void;
     kill(id: string): void;
+    /** Asks for a branch of a running session. Gives back false when it has no transcript yet, and nothing happens then. */
+    branch(id: string, name?: string): Promise<boolean>;
+    onBranch(listener: (branch: PtyBranch) => void): () => void;
     onData(listener: (id: string, data: string) => void): () => void;
     onExit(listener: (exit: PtyExit) => void): () => void;
   };

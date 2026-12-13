@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { PtyExit } from "@shared/types";
-import { PtyManager } from "./pty.ts";
+import type { PtyBranch, PtyExit } from "@shared/types";
+import { projectDirectory } from "./paths.ts";
+import { PtyManager, sessionCommand } from "./pty.ts";
 
 const options = { folder: "/", resume: true, cols: 80, rows: 24 };
 
@@ -170,6 +171,182 @@ test("a killed process gives its exit and leaves the list", {
     ptys.kill("four");
     ptys.write("four", "ignored");
     ptys.resize("four", 80, 24);
+  } finally {
+    ptys.killAll();
+  }
+});
+
+test("a branch resumes its parent into a new session id, with the plugin flags", () => {
+  // Arrange
+  const saved = process.env.HIVE_PTY_COMMAND;
+  delete process.env.HIVE_PTY_COMMAND;
+  try {
+    // Act and assert
+    assert.equal(
+      sessionCommand("new", true, [], "old"),
+      "claude --resume old --fork-session --session-id new",
+    );
+    assert.match(
+      sessionCommand("new", true, ["/p"], "old"),
+      /^claude --resume old --fork-session --session-id new --plugin-dir /,
+    );
+    // Without a parent the command does not change.
+    assert.equal(sessionCommand("new", true), "claude --resume new");
+    assert.equal(sessionCommand("new", false), "claude --session-id new");
+  } finally {
+    if (saved !== undefined) {
+      process.env.HIVE_PTY_COMMAND = saved;
+    }
+  }
+});
+
+test("the test command can read the id and the parent of a branch", () => {
+  // Arrange
+  const saved = process.env.HIVE_PTY_COMMAND;
+  process.env.HIVE_PTY_COMMAND = "fake id={id} parent={parent}";
+  try {
+    // Act and assert
+    assert.equal(
+      sessionCommand("new", true, [], "old"),
+      "fake id=new parent=old",
+    );
+    assert.equal(sessionCommand("new", true), "fake id=new parent=");
+  } finally {
+    if (saved === undefined) {
+      delete process.env.HIVE_PTY_COMMAND;
+    } else {
+      process.env.HIVE_PTY_COMMAND = saved;
+    }
+  }
+});
+
+test("a parent id with shell characters is refused before a process starts", () => {
+  // Arrange
+  const manager = new PtyManager(
+    () => undefined,
+    () => undefined,
+  );
+
+  // Act and assert
+  assert.throws(
+    () => manager.attach("fine", { ...options, forkOf: "x; touch pwned" }),
+    /not valid/,
+  );
+  assert.deepEqual(manager.runningIds(), []);
+});
+
+/** Starts the fake command as a session with a transcript, or without one. Typing goes through `write`, key by key. */
+async function startBranchable(
+  id: string,
+  withTranscript: boolean,
+): Promise<Setup & { branches: PtyBranch[] }> {
+  const root = mkdtempSync(join(tmpdir(), "hive-branch-"));
+  const folder = join(root, "work");
+  mkdirSync(folder);
+  process.env.CLAUDE_CONFIG_DIR = join(root, "claude");
+  if (withTranscript) {
+    mkdirSync(projectDirectory(folder), { recursive: true });
+    writeFileSync(join(projectDirectory(folder), `${id}.jsonl`), "{}\n");
+  }
+  const branches: PtyBranch[] = [];
+  const base = setup(`${FAKE} raw id={id} parent={parent}`);
+  const ptys = new PtyManager(
+    (key, text) => base.data.set(key, (base.data.get(key) ?? "") + text),
+    (exit) => base.exits.push(exit),
+    (branch) => branches.push(branch),
+  );
+  ptys.attach(id, { ...options, folder });
+  await until(() => has(base.data, id, READY), "the first output");
+  return { ...base, ptys, folder, branches };
+}
+
+const typeKeys = (ptys: PtyManager, id: string, text: string): void => {
+  for (const key of text) {
+    ptys.write(id, key);
+  }
+};
+
+test("the command /branch does not reach the process and asks for a branch", {
+  timeout: 40_000,
+}, async () => {
+  // Arrange
+  const id = "11111111-1111-4111-8111-111111111111";
+  const { ptys, data, branches } = await startBranchable(id, true);
+  try {
+    // Act
+    typeKeys(ptys, id, "/branch try redis");
+    ptys.write(id, "\r");
+    await until(
+      () => has(data, id, "\\u0015"),
+      "the Ctrl+U that clears the line",
+    );
+
+    // Assert
+    assert.equal(branches.length, 1);
+    assert.equal(branches[0]?.parentId, id);
+    assert.equal(branches[0]?.name, "try redis");
+    assert.match(branches[0]?.id ?? "", /^[0-9a-f-]{36}$/);
+    assert.notEqual(branches[0]?.id, id);
+    assert.doesNotMatch(data.get(id) ?? "", /\\r"/);
+  } finally {
+    ptys.killAll();
+  }
+});
+
+test("a session without a transcript passes /branch through to the process", {
+  timeout: 40_000,
+}, async () => {
+  // Arrange
+  const id = "22222222-2222-4222-8222-222222222222";
+  const { ptys, data, branches } = await startBranchable(id, false);
+  try {
+    // Act
+    typeKeys(ptys, id, "/branch");
+    ptys.write(id, "\r");
+    await until(() => /\\r"/.test(data.get(id) ?? ""), "the Enter");
+
+    // Assert
+    assert.deepEqual(branches, []);
+    assert.doesNotMatch(data.get(id) ?? "", /u0015/);
+    assert.equal(ptys.branch(id), false);
+    assert.equal(ptys.branch("not-running"), false);
+  } finally {
+    ptys.killAll();
+  }
+});
+
+test("an uncertain line passes /branch through to the process", {
+  timeout: 40_000,
+}, async () => {
+  // Arrange
+  const id = "33333333-3333-4333-8333-333333333333";
+  const { ptys, data, branches } = await startBranchable(id, true);
+  try {
+    // Act: an arrow key before the text means that the keys do not tell the line
+    ptys.write(id, "\x1b[A");
+    typeKeys(ptys, id, "/branch");
+    ptys.write(id, "\r");
+    await until(() => /\\r"/.test(data.get(id) ?? ""), "the Enter");
+
+    // Assert
+    assert.deepEqual(branches, []);
+  } finally {
+    ptys.killAll();
+  }
+});
+
+test("a branch process gets its id and its parent in the test command", {
+  timeout: 40_000,
+}, async () => {
+  // Arrange
+  const { ptys, data, folder } = setup(`${FAKE} id={id} parent={parent}`);
+  try {
+    // Act
+    ptys.attach("child", { ...options, folder, forkOf: "parent1" });
+    await until(
+      () => has(data, "child", "args:id=child parent=parent1"),
+      "the arguments",
+    );
   } finally {
     ptys.killAll();
   }

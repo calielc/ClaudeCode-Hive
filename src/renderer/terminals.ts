@@ -15,6 +15,8 @@ export interface TerminalEntry {
   id: string;
   folder: string;
   resume: boolean;
+  /** The session that this one branches from. Only the first start of the process uses it. */
+  forkOf?: string;
   term: Terminal;
   fit: FitAddon;
   element: HTMLDivElement;
@@ -70,6 +72,7 @@ export function createEntry(
   folder: string,
   resume: boolean,
   theme: TerminalTheme,
+  forkOf?: string,
 ): TerminalEntry {
   const existing = entries.get(id);
   if (existing) {
@@ -98,6 +101,7 @@ export function createEntry(
     id,
     folder,
     resume,
+    forkOf,
     term,
     fit,
     element,
@@ -254,6 +258,7 @@ async function start(entry: TerminalEntry): Promise<void> {
     result = await window.hive.pty.attach(entry.id, {
       folder: entry.folder,
       resume: entry.resume,
+      forkOf: entry.forkOf,
       cols,
       rows,
     });

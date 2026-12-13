@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   abbreviatePath,
+  branchTitle,
   compactCount,
   countdown,
   modelFamily,
@@ -41,4 +42,11 @@ test("a model id has a family for its badge", () => {
   assert.equal(modelFamily("claude-sonnet-5-5"), "sonnet");
   assert.equal(modelFamily("claude-haiku-5-5"), "haiku");
   assert.equal(modelFamily("gpt-5"), "other");
+});
+
+test("a branch has the name that the user gave, or a title from its parent", () => {
+  assert.equal(branchTitle("try redis", "Fix login"), "try redis");
+  assert.equal(branchTitle("  spaced  ", "Fix login"), "spaced");
+  assert.equal(branchTitle("", "Fix login"), "Branch of Fix login");
+  assert.equal(branchTitle("   ", "Fix login"), "Branch of Fix login");
 });
