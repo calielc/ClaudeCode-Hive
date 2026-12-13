@@ -1,6 +1,6 @@
 # Hive: product features
 
-This file describes what Hive does for the user. `docs/TECH-STACK.md` describes the technical side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `baa0e73`.
+This file describes what Hive does for the user. `docs/TECH-STACK.md` describes the technical side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `32deeeb`.
 
 ## 1. What Hive is
 
@@ -20,7 +20,7 @@ From the top: the folder field and the search field, the counts of working, wait
 
 - **Hide the panel.** The button at the left of the top bar hides the whole left panel, and the same button shows it again. The key is Cmd+B on macOS and Ctrl+B elsewhere. The panes then use the full width. Hive saves the choice. The panel keeps its state while hidden. The search key shows the panel again and focuses the search field.
 - **Change the width.** Drag the right edge of the left panel to make it wider or narrower. The width stays between 200 and 600 pixels. A double click on the edge sets it back to 320 pixels. Hive saves the width for the workspace.
-- **Folder field.** A row with the label "Folder", a field and a folder button of the same height. The field shows the folder whose sessions are on the list. You can type a path into the field: it shows the full path while you type, Enter opens the folder, and Escape or a click elsewhere drops the text. `~` means the home folder, and a relative path starts there. A path that is not a folder gets a red border and changes nothing. Only the folder button opens the folder picker. A new folder opens its workspace (see "Workspaces"). The first start uses the home folder of the user. The field shows the home folder as its own name. It shows other folders with "~" for the home folder.
+- **Folder field.** A row with the label "Folder", a field and a button with an arrow of the same height. The field shows the folder whose sessions are on the list. You can type a path into the field: it shows the full path while you type, Enter opens the folder, and Escape or a click elsewhere drops the text. `~` means the home folder, and a relative path starts there. A path that is not a folder gets a red border and changes nothing. The arrow button, or the Down arrow key in the field, opens a list of all the workspaces that you visited and that still exist, the one that you changed last first, with a check mark on the open one. A click on a workspace, or Enter on the highlighted one, opens it. The last item of the list, "Select a new folder…", opens the folder picker of the system and opens the folder that you pick as a workspace. The Up and Down keys move through the list, Escape closes it, and so does a click outside it. A new folder opens its workspace (see "Workspaces"). The first start uses the home folder of the user. The field shows the home folder as its own name. It shows other folders with "~" for the home folder.
 - **Search.** The field searches the names of the sessions. It also searches the full text of the conversations, with the work of sub-agents. Names match at once. The search of conversations starts 300 ms after the last key. It needs 2 characters. A result that matches only in a conversation shows the note "found in the conversation". Escape clears the field.
 - **Status counts.** Three numbers show the sessions that work, wait and are ready. They count the open sessions and the sessions of the last 24 hours.
 - **Open section.** This section has no heading and comes first. It has one card for each session that is open in a tab, in tab order. It also holds a new session that has no file yet. It also holds a tab from another folder.
@@ -69,7 +69,7 @@ The picture shows the transcript of the agent "Find the QR login code". The term
 
 ### Workspaces
 
-Each folder that you open is a workspace. A workspace has its own tabs, pane layout, divider positions, font size, color tags, left panel state, theme and plugins. When you open a folder, with the folder field or the folder button, Hive switches to its workspace and shows what you had there. At the next start Hive opens the workspace that you used last.
+Each folder that you open is a workspace. A workspace has its own tabs, pane layout, divider positions, font size, color tags, left panel state, theme and plugins. When you open a folder, with the folder field or its list, Hive switches to its workspace and shows what you had there. At the next start Hive opens the workspace that you used last.
 
 The sessions of the workspace that you leave keep running in the background. Their tabs are hidden, and they come back when you open that workspace again. A notification, a reminder or a click on the window of an undocked session switches to the right workspace first. After a restart of Hive the tabs of a workspace come back, and each session that has a transcript resumes. A new session that never got a transcript is gone.
 

@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import { projectDirectory } from "./paths";
 import {
   acquireLock,
   importLegacy,
+  listWorkspaces,
   normalizeFolder,
   openWorkspace,
   readGlobal,
@@ -376,4 +378,84 @@ test("giving back a workspace that this Hive does not hold changes nothing", () 
   acquireLock(ONE, root, 111, () => true);
   releaseWorkspace(ONE, root);
   assert.equal(existsSync(join(workspaceDirectory(ONE, root), "lock")), true);
+});
+
+test("the list has the visited folders that still exist, the newest first", async () => {
+  // Arrange
+  const root = setup();
+  const base = mkdtempSync(join(tmpdir(), "hive-list-"));
+  const [old, recent, tabsOnly, gone, notFolder] = [
+    "old",
+    "recent",
+    "tabs",
+    "gone",
+    "file",
+  ].map((name) => join(base, name)) as [string, string, string, string, string];
+  for (const folder of [old, recent, tabsOnly]) {
+    mkdirSync(folder);
+  }
+  writeFileSync(notFolder, "not a folder");
+  for (const folder of [old, recent, tabsOnly, gone, notFolder]) {
+    saveWorkspaceSettings(folder, { themeName: "Nord" }, root);
+  }
+  const touch = (folder: string, name: string, seconds: number): void => {
+    utimesSync(join(workspaceDirectory(folder, root), name), seconds, seconds);
+  };
+  touch(old, "settings.json", 1000);
+  touch(recent, "settings.json", 3000);
+  touch(tabsOnly, "settings.json", 500);
+  saveWorkspaceTabs(tabsOnly, { tabs: [] }, root);
+  touch(tabsOnly, "tabs.json", 2000);
+  touch(gone, "settings.json", 9000);
+  touch(notFolder, "settings.json", 8000);
+
+  // Act
+  const list = await listWorkspaces(root);
+
+  // Assert
+  assert.deepEqual(
+    list.map((item) => item.folder),
+    [recent, tabsOnly, old],
+    "saved tabs count as a visit, and a folder that is gone or is a file is left out",
+  );
+});
+
+test("the list has a folder once when two workspace folders hold it, with the newer time", async () => {
+  // Arrange
+  const root = setup();
+  const folder = mkdtempSync(join(tmpdir(), "hive-list-"));
+  saveWorkspaceSettings(folder, { themeName: "Nord" }, root);
+  const first = workspaceDirectory(folder, root);
+  const second = join(root, "workspace-copy-000000");
+  mkdirSync(second, { recursive: true });
+  writeFileSync(
+    join(second, "settings.json"),
+    readFileSync(join(first, "settings.json")),
+  );
+  utimesSync(join(first, "settings.json"), 1000, 1000);
+  utimesSync(join(second, "settings.json"), 5000, 5000);
+
+  // Act
+  const list = await listWorkspaces(root);
+
+  // Assert
+  assert.deepEqual(list, [{ folder, modified: 5000000 }]);
+});
+
+test("the list skips a workspace without a folder in its settings, and a missing root gives an empty list", async () => {
+  // Arrange
+  const root = setup();
+  const folder = mkdtempSync(join(tmpdir(), "hive-list-"));
+  saveWorkspaceSettings(folder, { themeName: "Nord" }, root);
+  const broken = workspaceDirectory(resolve("/a/broken"), root);
+  mkdirSync(broken, { recursive: true });
+  writeFileSync(join(broken, "settings.json"), "{not json");
+  mkdirSync(workspaceDirectory(resolve("/a/empty"), root), { recursive: true });
+
+  // Act and assert
+  assert.deepEqual(
+    (await listWorkspaces(root)).map((item) => item.folder),
+    [folder],
+  );
+  assert.deepEqual(await listWorkspaces(join(root, "missing")), []);
 });

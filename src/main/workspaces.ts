@@ -6,12 +6,15 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import type {
   GlobalSettings,
+  WorkspaceListItem,
   WorkspaceOpenResult,
   WorkspaceSettings,
 } from "@shared/types";
@@ -70,6 +73,63 @@ export function workspaceDirectories(root = hiveDirectory()): string[] {
   } catch {
     return [];
   }
+}
+
+/** The time that a file changed, or 0 when it is not there. */
+function changedAt(file: string): number {
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+/** True when the path is a folder. A path that does not answer in two seconds, such as an offline network drive, counts as no folder. */
+function isFolder(path: string): Promise<boolean> {
+  const answer = stat(path).then(
+    (item) => item.isDirectory(),
+    () => false,
+  );
+  const timeout = new Promise<boolean>((done) => {
+    setTimeout(() => done(false), 2000).unref();
+  });
+  return Promise.race([answer, timeout]);
+}
+
+/**
+ * The workspaces that the user visited, the most recently saved first. The time is the later one of the last save of
+ * the settings and of the tabs. A folder that is gone, or no longer a folder, is left out. A folder with two workspace
+ * folders, for example two spellings of one Windows path, is listed once.
+ */
+export async function listWorkspaces(
+  root = hiveDirectory(),
+): Promise<WorkspaceListItem[]> {
+  const found = await Promise.all(
+    workspaceDirectories(root).map(async (directory) => {
+      const settings = join(directory, "settings.json");
+      const folder = sanitizeSettings(readJson(settings)).folder;
+      if (folder === undefined || !(await isFolder(folder))) {
+        return undefined;
+      }
+      const modified = Math.max(
+        changedAt(settings),
+        changedAt(join(directory, "tabs.json")),
+      );
+      return { folder, modified };
+    }),
+  );
+  const byKey = new Map<string, WorkspaceListItem>();
+  for (const item of found) {
+    if (item === undefined) {
+      continue;
+    }
+    const path = normalizeFolder(item.folder);
+    const key = process.platform === "win32" ? path.toLowerCase() : path;
+    if ((byKey.get(key)?.modified ?? -1) < item.modified) {
+      byKey.set(key, item);
+    }
+  }
+  return [...byKey.values()].sort((a, b) => b.modified - a.modified);
 }
 
 // MARK: Files

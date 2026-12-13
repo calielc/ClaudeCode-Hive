@@ -21,12 +21,12 @@ describe("the left panel", () => {
       basename(hive.fixture.home),
     );
     assert.equal(
-      await hive.page.locator(".folder-row .icon-button").count(),
+      await hive.page.locator(".folder-row .folder-toggle").count(),
       1,
     );
   });
 
-  test("opens a folder that you type into the field, and only the button opens the picker", async () => {
+  test("opens a folder that you type into the field", async () => {
     const { page } = hive;
     const field = page.locator(".folder-row input");
     // A click puts the full path in the field to edit. No picker opens, so the click does not hang.

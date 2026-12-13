@@ -1,6 +1,6 @@
 # Hive: tech stack and architecture
 
-This file describes how Hive is built, how to run and test it, and why. `docs/FEATURES.md` describes the product side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `baa0e73`.
+This file describes how Hive is built, how to run and test it, and why. `docs/FEATURES.md` describes the product side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `32deeeb`.
 
 ## 1. Stack
 
@@ -35,7 +35,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/main/paths.ts`: the Claude folder, the project folder name rule and the repository name.
 - `src/main/search.ts`, `search.worker.ts`, `search-core.ts`, `fold-search.ts`: full text search in a worker thread.
 - `src/main/plugin-dirs.ts`: the plugin lists. It keeps the paths that exist, builds the quoted `--plugin-dir` flags, checks and parses the list of a workspace, and reads the legacy file `~/.claude-sessions/plugins.json` for the one-time import. `pty.ts` reads the list of the workspace at each session start.
-- `src/main/workspaces.ts`: the workspaces. The name rule (`workspace-<folder name>-<6 hex characters of a SHA-1 of the path>`), atomic JSON writes (a temporary file and a rename), the files of a workspace and of the whole app, the lock with the pid of the owner, the import of the former settings, and `openWorkspace`, which takes the lock and cleans the saved tabs for this start. The main process keeps the set of workspaces that it holds and gives them all back at quit.
+- `src/main/workspaces.ts`: the workspaces. The name rule (`workspace-<folder name>-<6 hex characters of a SHA-1 of the path>`), atomic JSON writes (a temporary file and a rename), the files of a workspace and of the whole app, the lock with the pid of the owner, the import of the former settings, and `openWorkspace`, which takes the lock and cleans the saved tabs for this start. `listWorkspaces` lists the visited workspaces that still exist, the one saved last first, for the list of the folder field. It checks the folders without blocking the main process, and a folder that does not answer in two seconds is left out. The main process keeps the set of workspaces that it holds and gives them all back at quit.
 - `src/main/reminders.ts`: the reminders. Pure rules (parse, set, remove, find the due ones) and `ReminderStore`, which keeps them in `~/.claude-sessions/reminders.json` and checks every 15 seconds (`HIVE_REMINDER_TICK_MS` changes it). A reminder in the past fires at once, so one that came due while Hive was closed fires at the next start.
 - `src/main/pty.ts`: the Claude processes, the output buffer and the batching.
 - `src/main/status.ts`: watches the status files and reads the usage.
@@ -55,7 +55,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/renderer/App.tsx`: the root of the page. It starts the polling, handles the menu events and the keys, and shows the left panel and the panes.
 - `src/renderer/usage-forecast.ts`, `usage-color.ts` and `sidebar-width.ts`: the usage forecast and its label, the color of a usage bar, and the limits of the left panel width.
 - `src/renderer/components/StateDot.tsx`: the state cell, with its text label.
-- `src/renderer/components/`: `WorkspaceBlocked` (the notice for a workspace that another Hive owns), `Sidebar`, `SidebarSplitter` (the width of the left panel), `Panes` (top bar, tabs, panes, splitters), `AgentView` (agent and shell list, agent transcript and shell output), `ContextMenu`, `Toasts` (the reminders that fired), `PluginsDialog` (the plugins of the open workspace), `UndockedView`, `reorder` and `a11y`.
+- `src/renderer/components/`: `WorkspaceBlocked` (the notice for a workspace that another Hive owns), `Sidebar`, `FolderRow` (the folder field with the list of visited workspaces), `SidebarSplitter` (the width of the left panel), `Panes` (top bar, tabs, panes, splitters), `AgentView` (agent and shell list, agent transcript and shell output), `ContextMenu`, `Toasts` (the reminders that fired), `PluginsDialog` (the plugins of the open workspace), `UndockedView`, `reorder` and `a11y`.
 - `src/renderer/reminder-time.ts`: the presets, tomorrow morning and the text of a reminder time.
 - `src/renderer/themes.ts`, `format.ts`, `shortcuts.ts` and `styles.css`: themes and tag colors, formatting, keys and styles.
 - `e2e/`: the end-to-end tests. `app.ts` starts Hive, `fixture.ts` makes the fake sessions, and `fake-claude.cjs` replaces the `claude` command. See section 12.3.
@@ -89,7 +89,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 
 ## 5. IPC
 
-- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `workspace:open`, `reminders:list`, `reminders:set`, `reminders:remove`, `sessions:delete`, `sessions:setTemporary`, `app:resolveFolder`, `clipboard:write`, `clipboard:read`, `pty:attach` and `update:get`.
+- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `workspace:open`, `workspace:list`, `reminders:list`, `reminders:set`, `reminders:remove`, `sessions:delete`, `sessions:setTemporary`, `app:resolveFolder`, `clipboard:write`, `clipboard:read`, `pty:attach` and `update:get`.
 - Two calls that the preload makes at start and waits for: `app:home` and `app:init`. `app:home` returns the home folder from the operating system, not from the `HOME` variable. A shell can set `HOME` to a path style that Windows does not use. `app:init` gives the global settings and the open workspace (or the pid that blocks it), so the first render has its settings. An undocked window sends `readonly`, so it never takes a lock.
 - Messages without an answer: `tabs:setOpen`, `app:openExternal`, `app:openFolder`, `plugins:openFile`, `workspace:release`, `workspace:saveSettings`, `workspace:saveTabs`, `global:save`, `badge:set`, `theme:menu`, `layout:menu`, `sessions:temporary`, `pty:write`, `pty:resize`, `pty:kill`, `windows:undock`, `windows:dock` and `windows:setTitle`.
 - Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `theme:set`, `shortcut:cycle`, `menu:newSession`, `plugins:edit`, `workspace:settings`, `reminders:changed`, `reminders:open` and `update:available`.

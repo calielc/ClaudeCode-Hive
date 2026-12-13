@@ -6,20 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  activateTab,
-  installHooks,
-  openSession,
-  openTypedFolder,
-  pickFolder,
-  setQuery,
-} from "../actions";
-import {
-  abbreviatePath,
-  countdown,
-  relativeAge,
-  shortModelName,
-} from "../format";
+import { activateTab, installHooks, openSession, setQuery } from "../actions";
+import { countdown, relativeAge, shortModelName } from "../format";
 import { formatReminder } from "../reminder-time";
 import { setState, useStore } from "../state";
 import { tagColor } from "../themes";
@@ -31,6 +19,7 @@ import {
 } from "../usage-forecast";
 import { AgentList } from "./AgentView";
 import { pressable } from "./a11y";
+import { FolderRow } from "./FolderRow";
 import { reorderProps } from "./reorder";
 import { StateDot } from "./StateDot";
 
@@ -64,81 +53,6 @@ export function Sidebar() {
       <SessionList />
       <UsageBars />
     </aside>
-  );
-}
-
-/** The home folder shows as its own name, for example "calie", because a lone "~" is a tiny glyph. Other folders start with "~". */
-function folderLabel(folder: string): string {
-  const home = window.hive.home;
-  if (home && folder === home) {
-    return home.split(/[\\/]/).filter(Boolean).pop() ?? home;
-  }
-  return abbreviatePath(folder, home);
-}
-
-/**
- * The folder field. You can type a path into it: Enter opens the folder, and Escape or a click elsewhere drops the
- * text. Only the button opens the folder picker.
- */
-function FolderRow() {
-  const selected = useStore((state) => state.selectedFolder);
-  // The text that you type. Null while you do not type, and the field then shows the selected folder by name.
-  const [draft, setDraft] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
-  const stop = (): void => {
-    setDraft(null);
-    setInvalid(false);
-  };
-  return (
-    <div className="folder-row">
-      <label htmlFor="folder-field">Folder</label>
-      <input
-        id="folder-field"
-        type="text"
-        spellCheck={false}
-        className={invalid ? "invalid" : ""}
-        aria-invalid={invalid}
-        value={draft ?? folderLabel(selected)}
-        title={invalid ? "This is not a folder" : selected}
-        onFocus={(event) => {
-          // While you type, the field shows the full path.
-          setDraft(selected);
-          const input = event.currentTarget;
-          setTimeout(() => input.select(), 0);
-        }}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          setInvalid(false);
-        }}
-        onKeyDown={(event) => {
-          const input = event.currentTarget;
-          if (event.key === "Enter") {
-            event.preventDefault();
-            void openTypedFolder(input.value).then((opened) => {
-              if (opened) {
-                input.blur();
-              } else {
-                setInvalid(true);
-              }
-            });
-          } else if (event.key === "Escape") {
-            input.blur();
-          }
-        }}
-        onBlur={stop}
-      />
-      <button
-        type="button"
-        className="icon-button"
-        title="Choose a folder"
-        aria-label="Choose a folder"
-        onClick={() => void pickFolder()}
-      >
-        <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
-          <path d="M1.5 3.5h4l1 1.5h6v6.5h-11z" />
-        </svg>
-      </button>
-    </div>
   );
 }
 

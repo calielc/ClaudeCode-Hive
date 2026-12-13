@@ -160,6 +160,12 @@ export type WorkspaceOpenResult =
   | { ok: true; folder: string; data: WorkspaceData }
   | { ok: false; folder: string; pid: number };
 
+/** A workspace that the user visited, for the list of the folder field. `modified` is the time of its last save. */
+export interface WorkspaceListItem {
+  folder: string;
+  modified: number;
+}
+
 /** What the page reads at its start. */
 export interface AppInit {
   global: GlobalSettings;
@@ -268,6 +274,8 @@ export interface HiveApi {
     init: AppInit;
     /** Opens a workspace. It gives the settings and tabs of that folder, or the id of the Hive that owns it. */
     open(folder: string): Promise<WorkspaceOpenResult>;
+    /** The workspaces that the user visited and that still exist, the newest first. */
+    list(): Promise<WorkspaceListItem[]>;
     /** Gives the workspace back, when this Hive has no session in it any more. */
     release(folder: string): void;
     /** Saves some settings of a workspace. Other settings keep their values. */

@@ -58,6 +58,7 @@ import {
   ensureWorkspacePluginFile,
   heldWorkspaces,
   importLegacy,
+  listWorkspaces,
   normalizeFolder,
   openWorkspace,
   readGlobal,
@@ -540,6 +541,7 @@ function registerIpc(): void {
       event.returnValue = appInit(request);
     },
   );
+  ipcMain.handle("workspace:list", async () => listWorkspaces());
   ipcMain.handle("workspace:open", (_event, folder: unknown) =>
     typeof folder === "string" ? enterWorkspace(folder) : null,
   );

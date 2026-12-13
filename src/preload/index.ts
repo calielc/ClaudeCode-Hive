@@ -89,6 +89,7 @@ const api: HiveApi = {
   workspace: {
     init,
     open: (folder) => ipcRenderer.invoke("workspace:open", folder),
+    list: () => ipcRenderer.invoke("workspace:list"),
     release: (folder) => ipcRenderer.send("workspace:release", folder),
     saveSettings: (folder, patch) =>
       ipcRenderer.send("workspace:saveSettings", folder, patch),
