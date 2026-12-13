@@ -329,7 +329,7 @@ async function main(): Promise<void> {
     await page.locator(".agent-transcript").first().waitFor();
     await shoot(hive, "agent-transcript");
     await card(page, "Fix login flow")
-      .locator(".agent-row", { hasText: "Main" })
+      .locator(".agent-row", { hasText: "Session" })
       .click();
 
     // Four panes. The fourth session opens now, so the left panel has room for the list in the first pictures.

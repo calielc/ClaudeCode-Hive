@@ -12,6 +12,30 @@ export function relativeAge(date: number, now: number = Date.now()): string {
   return `${Math.floor(seconds / 86400)}d`;
 }
 
+/** 950 stays 950. 12345 becomes "12k". 1234567 becomes "1.2M". */
+export function compactCount(count: number): string {
+  if (count < 1000) {
+    return String(count);
+  }
+  if (count < 1_000_000) {
+    return `${(count / 1000).toFixed(count < 10_000 ? 1 : 0)}k`;
+  }
+  return `${(count / 1_000_000).toFixed(1)}M`;
+}
+
+export type ModelFamily = "fable" | "opus" | "sonnet" | "haiku" | "other";
+
+/** The family of a model id, for its badge: F, O, S or H. Any other model has the family "other". */
+export function modelFamily(raw: string): ModelFamily {
+  const id = raw.toLowerCase();
+  for (const family of ["fable", "opus", "sonnet", "haiku"] as const) {
+    if (id.includes(family)) {
+      return family;
+    }
+  }
+  return "other";
+}
+
 /** "claude-sonnet-5-5" becomes "Sonnet 5.5". "claude-opus-4-1-20250805" becomes "Opus 4.1". */
 export function shortModelName(raw: string): string {
   const parts = raw.replace("claude-", "").split("-");

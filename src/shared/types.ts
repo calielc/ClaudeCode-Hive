@@ -46,6 +46,21 @@ export type TranscriptEntry =
   | { kind: "tool"; name: string; text: string }
   | { kind: "result"; text: string; error: boolean };
 
+/** The tokens that the current or last prompt of a session used, summed over its replies. */
+export interface TokenUse {
+  /** New input, plus the input that Claude wrote to the cache. */
+  input: number;
+  /** Input that Claude read from the cache. */
+  cached: number;
+  output: number;
+  /** The context of the newest request: all the input that it sent, the cache included. */
+  context: number;
+  /** How many requests the prompt made so far. Each one reads the whole context again. */
+  steps: number;
+  /** True if the transcript tail did not reach the start of the prompt, so the real figure is higher. */
+  partial: boolean;
+}
+
 /** Extra facts for the cards of open sessions. */
 export interface SessionDetails {
   model?: string;
@@ -54,6 +69,7 @@ export interface SessionDetails {
   /** The full path of the repository folder. */
   repoPath?: string;
   lastPrompt?: string;
+  tokens?: TokenUse;
   agents: AgentInfo[];
 }
 

@@ -7,6 +7,7 @@ import type {
   SessionDetails,
   SessionInfo,
   SessionState,
+  TokenUse,
 } from "@shared/types";
 import { SAFE_ID } from "./agents";
 import { hiveDirectory, projectDirectory, repoName, repoPath } from "./paths";
@@ -108,9 +109,93 @@ export async function readTitle(file: string): Promise<string | undefined> {
   return undefined;
 }
 
+const TAIL_BYTES = 512 * 1024;
+
+/** True for a line that holds a prompt typed by the user, not a tool result or a note from Claude Code. */
+function isPrompt(json: Json): boolean {
+  if (
+    json.type !== "user" ||
+    json.isMeta === true ||
+    json.isSidechain === true
+  ) {
+    return false;
+  }
+  const content = (json.message as Json | undefined)?.content;
+  if (typeof content === "string") {
+    return true;
+  }
+  return (
+    Array.isArray(content) &&
+    !content.some((item) => (item as Json | null)?.type === "tool_result")
+  );
+}
+
+/**
+ * Sums the usage of the replies since the last prompt. The transcript writes one reply as several lines
+ * with the same message id, so each id counts once. `complete` says that the lines start at the beginning
+ * of the file, so a missing prompt means that the session has only one.
+ */
+export function readTokens(
+  lines: string[],
+  complete: boolean,
+): TokenUse | undefined {
+  const seen = new Set<string>();
+  const total: TokenUse = {
+    input: 0,
+    cached: 0,
+    output: 0,
+    context: 0,
+    steps: 0,
+    partial: true,
+  };
+  let found = false;
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const json = parse(lines[index] ?? "");
+    if (!json) {
+      continue;
+    }
+    if (isPrompt(json)) {
+      total.partial = false;
+      break;
+    }
+    const message = json.message as Json | undefined;
+    const usage = message?.usage as Json | undefined;
+    if (json.type !== "assistant" || json.isSidechain === true || !usage) {
+      continue;
+    }
+    const id = typeof message?.id === "string" ? message.id : undefined;
+    if (id !== undefined) {
+      if (seen.has(id)) {
+        continue;
+      }
+      seen.add(id);
+    }
+    const count = (key: string): number =>
+      typeof usage[key] === "number" ? (usage[key] as number) : 0;
+    const sent =
+      count("input_tokens") +
+      count("cache_creation_input_tokens") +
+      count("cache_read_input_tokens");
+    if (!found) {
+      // The newest request comes first, and its input is the context of the session now.
+      total.context = sent;
+    }
+    total.input += count("input_tokens") + count("cache_creation_input_tokens");
+    total.cached += count("cache_read_input_tokens");
+    total.output += count("output_tokens");
+    total.steps += 1;
+    found = true;
+  }
+  if (complete) {
+    total.partial = false;
+  }
+  return found ? total : undefined;
+}
+
 async function readDetails(file: string): Promise<SessionDetails> {
   const found: SessionDetails = { agents: [] };
-  const lines = await tailLines(file, 512 * 1024);
+  const lines = await tailLines(file, TAIL_BYTES);
+  found.tokens = readTokens(lines, (await stat(file)).size <= TAIL_BYTES);
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const json = parse(lines[index] ?? "");
     if (!json) {
