@@ -58,10 +58,11 @@ describe("the /branch command", () => {
     assert.equal(state.selectedTabId, branchId);
 
     // The new process resumes the parent under the new id.
+    // A narrow terminal wraps the line, so the check ignores the white space.
     await eventually(async () =>
       assert.match(
-        await hive.terminalText(branchId),
-        new RegExp(`args:raw id=${branchId} parent=${IDS.login}`),
+        (await hive.terminalText(branchId)).replace(/\s+/g, ""),
+        new RegExp(`args:rawid=${branchId}parent=${IDS.login}`),
       ),
     );
     // The original process got a Ctrl+U and no Enter, so it did not run the command.
