@@ -35,14 +35,22 @@ describe("sessions, tabs and panes", () => {
     );
   });
 
-  test("shows the repository, the branch and the model on the card", async () => {
-    const chips = card(hive.page, "Fix login flow").locator(".chip");
+  test("shows the model as a badge on the Session row and the repository and the branch in its hover text", async () => {
+    const main = card(hive.page, "Fix login flow").locator(
+      ".agent-row.main-row",
+    );
     await eventually(async () => {
-      const texts = (await chips.allTextContents()).join(" | ");
-      assert.ok(texts.includes(hive.fixture.repoName), texts);
-      assert.ok(texts.includes("feature/qr-login"), texts);
-      assert.ok(texts.includes("Sonnet 5.5"), texts);
+      const badge = main.locator(".model-badge");
+      assert.equal(await badge.textContent(), "S");
+      assert.match((await badge.getAttribute("title")) ?? "", /Sonnet 5\.5/);
+      const title = (await main.getAttribute("title")) ?? "";
+      assert.ok(title.includes(hive.fixture.repoName), title);
+      assert.ok(title.includes("feature/qr-login"), title);
     });
+    assert.equal(
+      await card(hive.page, "Fix login flow").locator(".chip.repo").count(),
+      0,
+    );
   });
 
   test("marks a working session with a state border on its card and a dot on its tab", async () => {

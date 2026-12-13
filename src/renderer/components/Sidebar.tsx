@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { activateTab, installHooks, openSession, setQuery } from "../actions";
-import { countdown, relativeAge, shortModelName } from "../format";
+import { countdown, relativeAge } from "../format";
 import { formatReminder } from "../reminder-time";
 import { setState, useStore } from "../state";
 import { tagColor } from "../themes";
@@ -22,6 +22,7 @@ import { pressable } from "./a11y";
 import { FolderRow } from "./FolderRow";
 import { reorderProps } from "./reorder";
 import { StateDot } from "./StateDot";
+import { UsageChip } from "./TokenChip";
 
 const DAY = 86_400_000;
 
@@ -331,7 +332,6 @@ function SessionCard({ session, now }: { session: SessionInfo; now: number }) {
       onContextMenu={(event) => openMenu(event, session.id)}
     >
       <div className="card-head">
-        <StateDot state={session.state} />
         <span className="card-title">{session.title}</span>
         {isDetached && (
           <span className="window-mark" title="In its own window">
@@ -339,38 +339,40 @@ function SessionCard({ session, now }: { session: SessionInfo; now: number }) {
           </span>
         )}
         <ReminderMark id={session.id} now={now} />
-        <span className="age">{relativeAge(session.modified, now)}</span>
+        <button
+          type="button"
+          className="card-menu"
+          aria-label={`Menu for ${session.title}`}
+          aria-haspopup="menu"
+          title="Menu"
+          onClick={(event) => {
+            event.stopPropagation();
+            const box = event.currentTarget.getBoundingClientRect();
+            setState({
+              contextMenu: {
+                x: box.left,
+                y: box.bottom + 2,
+                sessionId: session.id,
+              },
+            });
+          }}
+        >
+          ⋯
+        </button>
       </div>
-      <div className="chips">
-        {details?.repo && (
-          // biome-ignore lint/a11y/useKeyWithClickEvents: A pointer-only surface. The keys have their own handlers elsewhere.
-          // biome-ignore lint/a11y/noStaticElementInteractions: A pointer-only surface. The keys have their own handlers elsewhere.
-          <span
-            className={`chip wide repo ${details.repoPath ? "chip-button" : ""}`}
-            title={details.repoPath ? `Open ${details.repoPath}` : details.repo}
-            onClick={(event) => {
-              if (details.repoPath) {
-                event.stopPropagation();
-                window.hive.openFolder(details.repoPath);
-              }
-            }}
-          >
-            ▤ {details.repo}
-          </span>
-        )}
-        {details?.branch && (
-          <span className="chip wide" title={details.branch}>
-            ⎇ {details.branch}
-          </span>
-        )}
-        {details?.model && (
-          <span className="chip model">◆ {shortModelName(details.model)}</span>
-        )}
-      </div>
-      {folder && <AgentList tabId={session.id} folder={folder} />}
-      {details?.lastPrompt && (
-        <div className="last-prompt">{details.lastPrompt}</div>
+      {folder && (
+        <AgentList
+          tabId={session.id}
+          folder={folder}
+          sessionState={session.state}
+          details={details}
+        />
       )}
+      <div className="card-foot">
+        <span className="age">{relativeAge(session.modified, now)}</span>
+        <div className="last-prompt">{details?.lastPrompt}</div>
+        {details?.tokens && <UsageChip tokens={details.tokens} />}
+      </div>
     </div>
   );
 }

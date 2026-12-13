@@ -185,3 +185,35 @@ test("a file whose name is not a safe session id is not listed", async () => {
     ["good-id"],
   );
 });
+
+test("an open session shows the tokens of its last prompt, each reply counted once", async () => {
+  const { folder, directory } = setup();
+  const usage = (input: number, output: number) => ({
+    input_tokens: input,
+    output_tokens: output,
+    cache_read_input_tokens: 1000,
+    cache_creation_input_tokens: 10,
+  });
+  writeFileSync(
+    join(directory, "tok.jsonl"),
+    line({ type: "user", message: { role: "user", content: "first" } }) +
+      line({ type: "assistant", message: { id: "m0", usage: usage(9, 9) } }) +
+      line({ type: "user", message: { role: "user", content: "second" } }) +
+      line({ type: "assistant", message: { id: "m1", usage: usage(5, 1) } }) +
+      line({ type: "assistant", message: { id: "m1", usage: usage(5, 7) } }) +
+      line({
+        type: "user",
+        message: { content: [{ type: "tool_result", content: "ok" }] },
+      }) +
+      line({ type: "assistant", message: { id: "m2", usage: usage(2, 3) } }),
+  );
+  const { open } = await scan(folder, [{ id: "tok", folder, title: "t" }]);
+  assert.deepEqual(open[0]?.details?.tokens, {
+    input: 5 + 10 + 2 + 10,
+    cached: 2000,
+    output: 7 + 3,
+    context: 2 + 10 + 1000,
+    steps: 2,
+    partial: false,
+  });
+});

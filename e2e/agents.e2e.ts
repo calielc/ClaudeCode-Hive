@@ -53,34 +53,27 @@ describe("the agents of a session", () => {
   const agentRow = (text: string) =>
     card(hive.page, "Fix login flow").locator(".agent-row", { hasText: text });
 
-  test("lists Main first and the running agents with their model", async () => {
+  test("lists the running agents with their model badge and the Session row last", async () => {
     await eventually(async () =>
       assert.equal(await agentRow("Plan the rewrite").count(), 1),
     );
     const rows = await card(hive.page, "Fix login flow")
       .locator(".agent-row")
       .allTextContents();
-    assert.match(rows[0] ?? "", /Main/);
-    assert.ok(
-      rows.some(
-        (text) =>
-          text.includes("Investigate the QR login flow") &&
-          text.includes("Sonnet 5.5"),
-      ),
-      rows.join(" | "),
+    assert.match(rows.at(-1) ?? "", /Session/);
+    // The badge shows a letter. The hover text has the full name of the model.
+    const modelOf = (text: string) =>
+      agentRow(text).locator(".model-badge").getAttribute("title");
+    assert.match(
+      (await modelOf("Investigate the QR login flow")) ?? "",
+      /Sonnet 5\.5/,
     );
-    assert.ok(
-      rows.some(
-        (text) =>
-          text.includes("Plan the rewrite") && text.includes("Haiku 5.5"),
-      ),
-      rows.join(" | "),
-    );
+    assert.match((await modelOf("Plan the rewrite")) ?? "", /Haiku 5\.5/);
     assert.equal(
       await agentRow("Plan the rewrite").locator(".dot.working").count(),
       1,
     );
-    assert.equal(await agentRow("Main").count(), 1);
+    assert.equal(await agentRow("Session").count(), 1);
   });
 
   test("shows the type of an agent as an icon and not as text", async () => {
@@ -134,7 +127,7 @@ describe("the agents of a session", () => {
     // The id of an agent is the name of its file without the extension.
     assert.equal((await hive.state()).agentViews[IDS.login], "agent-a1");
 
-    await agentRow("Main").click();
+    await agentRow("Session").click();
     await page.locator(".pane .terminal-container").waitFor();
     assert.equal(await transcript.count(), 0);
     assert.equal((await hive.state()).agentViews[IDS.login], null);
@@ -159,10 +152,12 @@ describe("the agents of a session", () => {
     );
   });
 
-  test("shows no agent list for a session without agents", async () => {
+  test("shows only the Session row for a session without agents", async () => {
     await row(hive.page, "Write release notes").click();
     const plain = card(hive.page, "Write release notes");
     await plain.waitFor();
-    assert.equal(await plain.locator(".agent-list").count(), 0);
+    const rows = await plain.locator(".agent-row").allTextContents();
+    assert.equal(rows.length, 1);
+    assert.match(rows[0] ?? "", /Session/);
   });
 });

@@ -59,31 +59,31 @@ describe("the background shells of a session", () => {
   const agentRow = (text: string) =>
     card(hive.page, "Fix login flow").locator(".agent-row", { hasText: text });
 
-  test("lists the agent of the fixture after Main", async () => {
+  test("lists the agent of the fixture before the Session row", async () => {
     await eventually(async () =>
       assert.equal(await agentRow("Investigate the QR login flow").count(), 1),
     );
     const rows = await card(hive.page, "Fix login flow")
       .locator(".agent-row")
       .allTextContents();
-    assert.match(rows[0] ?? "", /Main/);
-    assert.match(rows[1] ?? "", /Investigate the QR login flow/);
+    assert.match(rows[0] ?? "", /Investigate the QR login flow/);
+    assert.match(rows[1] ?? "", /Session/);
     assert.equal(
       await agentRow("Investigate the QR login flow").getAttribute("data-kind"),
       null,
     );
   });
 
-  test("lists the running shell after Main and the agent, as a row of its own kind", async () => {
+  test("lists the running shell after the agent and before the Session row, as a row of its own kind", async () => {
     await agentRow("Serve the docs").waitFor();
     const rows = await card(hive.page, "Fix login flow")
       .locator(".agent-row")
       .allTextContents();
     assert.equal(rows.length, 4, rows.join(" | "));
-    assert.match(rows[0] ?? "", /Main/);
-    assert.match(rows[1] ?? "", /Investigate the QR login flow/);
-    assert.match(rows[2] ?? "", /Serve the docs/);
-    assert.match(rows[3] ?? "", /\+1 done/);
+    assert.match(rows[0] ?? "", /Investigate the QR login flow/);
+    assert.match(rows[1] ?? "", /Serve the docs/);
+    assert.match(rows[2] ?? "", /\+1 done/);
+    assert.match(rows[3] ?? "", /Session/);
 
     const shell = agentRow("Serve the docs");
     assert.equal(await shell.getAttribute("data-kind"), "shell");
@@ -143,7 +143,7 @@ describe("the background shells of a session", () => {
       ),
     );
 
-    await agentRow("Main").click();
+    await agentRow("Session").click();
     await page.locator(".pane .terminal-container").waitFor();
     assert.equal(await output.count(), 0);
     // The terminal kept running while the output showed.

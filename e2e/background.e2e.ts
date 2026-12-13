@@ -71,11 +71,11 @@ describe("the monitors and cron jobs of a session", () => {
     await agentRow("/nudge-mr-reviews").waitFor();
     const texts = await rows().allTextContents();
     assert.equal(texts.length, 5, texts.join(" | "));
-    assert.match(texts[0] ?? "", /Main/);
-    assert.match(texts[1] ?? "", /Investigate the QR login flow/);
-    assert.match(texts[2] ?? "", /Serve the docs/);
-    assert.match(texts[3] ?? "", /Grafana check timers/);
-    assert.match(texts[4] ?? "", /\/nudge-mr-reviews/);
+    assert.match(texts[0] ?? "", /Investigate the QR login flow/);
+    assert.match(texts[1] ?? "", /Serve the docs/);
+    assert.match(texts[2] ?? "", /Grafana check timers/);
+    assert.match(texts[3] ?? "", /\/nudge-mr-reviews/);
+    assert.match(texts[4] ?? "", /Session/);
 
     const monitor = agentRow("Grafana check timers");
     assert.equal(await monitor.getAttribute("data-kind"), "monitor");
@@ -127,7 +127,7 @@ describe("the monitors and cron jobs of a session", () => {
       await hive.page.locator('[data-testid="background-detail"]').count(),
       0,
     );
-    await agentRow("Main").click();
+    await agentRow("Session").click();
     await hive.page.locator(".pane .terminal-container").waitFor();
   });
 
@@ -164,7 +164,7 @@ describe("the monitors and cron jobs of a session", () => {
       /grafana check due \(14:31\)/,
     );
 
-    await agentRow("Main").click();
+    await agentRow("Session").click();
     await page.locator(".pane .terminal-container").waitFor();
     assert.equal(await detail.count(), 0);
   });
@@ -180,7 +180,7 @@ describe("the monitors and cron jobs of a session", () => {
       assert.match(text, /^Type: recurring$/m);
       assert.match(text, /^Next run: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:00$/m);
     });
-    await agentRow("Main").click();
+    await agentRow("Session").click();
   });
 
   test("dims the monitor when a TaskStop ends it, and keeps it while it is open", async () => {

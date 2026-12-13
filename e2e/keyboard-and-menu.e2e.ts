@@ -186,6 +186,18 @@ describe("the keyboard and the right-click menu", () => {
     );
   });
 
+  test("opens the same menu from the button in the title band of a card", async () => {
+    const { page } = hive;
+    await card(page, "Fix login flow").locator(".card-menu").click();
+    const menu = page.locator(".menu");
+    await menu.waitFor();
+    assert.equal(await menu.locator(".swatch").count(), 8);
+    await page.keyboard.press("Escape");
+    await eventually(async () =>
+      assert.equal(await page.locator(".menu").count(), 0),
+    );
+  });
+
   test("closes the menu with Escape", async () => {
     const { page } = hive;
     await row(page, "Refactor search").click({ button: "right" });

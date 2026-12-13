@@ -1,15 +1,18 @@
 import type {
   AgentSummary,
   BackgroundSummary,
+  SessionDetails,
+  SessionState,
   ShellSummary,
   TranscriptEntry,
 } from "@shared/types";
 import { type UIEvent, useEffect, useRef, useState } from "react";
 import { activateTab } from "../actions";
-import { shortModelName } from "../format";
 import { setState, useStore } from "../state";
 import { pressable } from "./a11y";
+import { ModelBadge } from "./ModelBadge";
 import { StateDot } from "./StateDot";
+import { ContextChip } from "./TokenChip";
 
 /** Polls a value from the main process while the component is mounted. */
 function usePolled<T>(
@@ -158,18 +161,32 @@ function backgroundItem(task: BackgroundSummary): Item {
   };
 }
 
+/** The hover text of the Session row: the repository and the branch of the session, which the card does not show. */
+function mainTitle(details?: SessionDetails): string | undefined {
+  const parts = [
+    details?.repo,
+    details?.branch ? `⎇ ${details.branch}` : undefined,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
 /**
- * The agents, the background shells and the background tasks of a session as rows on its card in the left panel. The first row is Main, the session itself. Every other row is an
+ * The agents, the background shells and the background tasks of a session as rows on its card in the left panel. The last row is Session, which stands for the session itself. Every other row is an
  * agent, a shell or a background task (a monitor, a cron job or a wake-up). A click on an agent shows its transcript in the pane of the session, a click on a shell shows its output, a click on a
- * background task shows its detail, and a click on Main shows the terminal. Running rows and the open one always show. Finished rows fold behind a "+N done" row, and a cross
+ * background task shows its detail, and a click on Session shows the terminal. Running rows and the open one always show. Finished rows fold behind a "+N done" row, and a cross
  * hides one.
  */
 export function AgentList({
   tabId,
   folder,
+  sessionState,
+  details,
 }: {
   tabId: string;
   folder: string;
+  /** The state of the session, which is the state of its Session row. */
+  sessionState: SessionState;
+  details?: SessionDetails;
 }) {
   const selected = useStore((state) => state.agentViews[tabId] ?? null);
   // A finished agent leaves the list 30 minutes after it finished. The open one stays. The poll keeps the clock fresh.
@@ -183,9 +200,6 @@ export function AgentList({
   );
   const [showDone, setShowDone] = useState(false);
   const [dismissed, setDismissed] = useState<string[]>([]);
-  if (agents.length === 0) {
-    return null;
-  }
   const choose = (key: string | null): void => {
     setState((current) => ({
       agentViews: { ...current.agentViews, [tabId]: key },
@@ -207,76 +221,89 @@ export function AgentList({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: A pointer-only surface. The keys have their own handlers elsewhere.
     // biome-ignore lint/a11y/useKeyWithClickEvents: A pointer-only surface. The keys have their own handlers elsewhere.
-    <div className="agent-list" onClick={(event) => event.stopPropagation()}>
+    <div className="agent-block" onClick={(event) => event.stopPropagation()}>
+      {(visible.length > 0 || folded.length > 0) && (
+        <div className="agent-list">
+          {visible.map((agent) => (
+            // biome-ignore lint/a11y/useKeyWithClickEvents: The role and the keyboard handler come from pressable().
+            // biome-ignore lint/a11y/noStaticElementInteractions: The role and the keyboard handler come from pressable().
+            <div
+              key={agent.key}
+              className={`agent-row ${selected === agent.key ? "active" : ""} ${agent.running ? "" : "done"}`}
+              data-kind={agent.kind === "agent" ? undefined : agent.kind}
+              title={agent.title}
+              onClick={() => choose(agent.key)}
+              {...pressable(() => choose(agent.key))}
+            >
+              <StateDot
+                state={agent.running ? "working" : "ready"}
+                label={agent.running ? "Running" : "Done"}
+              />
+              <span className="agent-type">{agent.icon}</span>
+              <span className="agent-name">{agent.description}</span>
+              {agent.note && <span className="agent-note">{agent.note}</span>}
+              {agent.model && (
+                <span className="agent-model">
+                  <ModelBadge model={agent.model} />
+                </span>
+              )}
+              {!agent.running && agent.key !== selected && (
+                // biome-ignore lint/a11y/useSemanticElements: A real button cannot sit inside the row, which is a button itself.
+                <span
+                  className="agent-dismiss"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Hide this ${agent.kind}`}
+                  title={`Hide this ${agent.kind}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setDismissed((current) => [...current, agent.key]);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setDismissed((current) => [...current, agent.key]);
+                    }
+                  }}
+                >
+                  ✕
+                </span>
+              )}
+            </div>
+          ))}
+          {folded.length > 0 && (
+            // biome-ignore lint/a11y/useKeyWithClickEvents: The role and the keyboard handler come from pressable().
+            // biome-ignore lint/a11y/noStaticElementInteractions: The role and the keyboard handler come from pressable().
+            <div
+              className="agent-row more"
+              onClick={() => setShowDone(!showDone)}
+              {...pressable(() => setShowDone(!showDone))}
+            >
+              <span className="agent-name">
+                {showDone ? "Hide done" : `+${folded.length} done`}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: The role and the keyboard handler come from pressable(). */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: The role and the keyboard handler come from pressable(). */}
       <div
-        className={`agent-row ${selected === null ? "active" : ""}`}
+        className={`agent-row main-row ${selected === null ? "active" : ""}`}
+        title={mainTitle(details)}
         onClick={() => choose(null)}
         {...pressable(() => choose(null))}
       >
-        <span className="agent-glyph">▣</span>
-        <span className="agent-name">Main</span>
-      </div>
-      {visible.map((agent) => (
-        // biome-ignore lint/a11y/useKeyWithClickEvents: The role and the keyboard handler come from pressable().
-        // biome-ignore lint/a11y/noStaticElementInteractions: The role and the keyboard handler come from pressable().
-        <div
-          key={agent.key}
-          className={`agent-row ${selected === agent.key ? "active" : ""} ${agent.running ? "" : "done"}`}
-          data-kind={agent.kind === "agent" ? undefined : agent.kind}
-          title={agent.title}
-          onClick={() => choose(agent.key)}
-          {...pressable(() => choose(agent.key))}
-        >
-          <StateDot
-            state={agent.running ? "working" : "ready"}
-            label={agent.running ? "Running" : "Done"}
-          />
-          <span className="agent-type">{agent.icon}</span>
-          <span className="agent-name">{agent.description}</span>
-          {agent.note && <span className="agent-note">{agent.note}</span>}
-          {agent.model && (
-            <span className="agent-model">{shortModelName(agent.model)}</span>
-          )}
-          {!agent.running && agent.key !== selected && (
-            // biome-ignore lint/a11y/useSemanticElements: A real button cannot sit inside the row, which is a button itself.
-            <span
-              className="agent-dismiss"
-              role="button"
-              tabIndex={0}
-              aria-label={`Hide this ${agent.kind}`}
-              title={`Hide this ${agent.kind}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                setDismissed((current) => [...current, agent.key]);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setDismissed((current) => [...current, agent.key]);
-                }
-              }}
-            >
-              ✕
-            </span>
-          )}
-        </div>
-      ))}
-      {folded.length > 0 && (
-        // biome-ignore lint/a11y/useKeyWithClickEvents: The role and the keyboard handler come from pressable().
-        // biome-ignore lint/a11y/noStaticElementInteractions: The role and the keyboard handler come from pressable().
-        <div
-          className="agent-row more"
-          onClick={() => setShowDone(!showDone)}
-          {...pressable(() => setShowDone(!showDone))}
-        >
-          <span className="agent-name">
-            {showDone ? "Hide done" : `+${folded.length} done`}
+        <StateDot state={sessionState} />
+        <span className="agent-name">Session</span>
+        {details?.tokens && <ContextChip tokens={details.tokens} />}
+        {details?.model && (
+          <span className="agent-model">
+            <ModelBadge model={details.model} />
           </span>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
