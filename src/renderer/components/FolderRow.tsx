@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { openTypedFolder, pickFolder, switchWorkspace } from "../actions";
+import { pickFolder, switchWorkspace } from "../actions";
 import { abbreviatePath } from "../format";
 import { getState, useStore } from "../state";
 
@@ -20,7 +20,7 @@ function folderLabel(folder: string): string {
   return abbreviatePath(folder, home);
 }
 
-/** Windows ignores the case of a path, so a path that was typed in another case is the same folder. */
+/** Windows ignores the case of a path, so a path in another case is the same folder. */
 function sameFolder(left: string, right: string): boolean {
   return window.hive.platform === "win32"
     ? left.toLowerCase() === right.toLowerCase()
@@ -32,19 +32,16 @@ function optionId(index: number, count: number): string {
 }
 
 /**
- * The folder field with the list of visited folders. You can type a path into it: Enter opens the folder, and Escape
- * or a click elsewhere drops the text. The toggle and the arrow keys open the list. Its last item opens the picker.
+ * The folder field. It shows the open folder, and a click opens the list of visited folders. The last item of the
+ * list opens the folder picker. The arrow keys open the list, and Escape or a click elsewhere closes it.
  */
 export function FolderRow() {
   const selected = useStore((state) => state.selectedFolder);
-  // The text that you type. Null while you do not type, and the field then shows the selected folder by name.
-  const [draft, setDraft] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
   // The visited folders while the list is open, and null while it is closed.
   const [folders, setFolders] = useState<string[] | null>(null);
   const [active, setActive] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLButtonElement>(null);
   // The number of the last request to open or close the list. An answer for an older request is dropped.
   const request = useRef(0);
   const open = folders !== null;
@@ -119,7 +116,11 @@ export function FolderRow() {
       }
       return true;
     }
-    if (event.key === "Enter" && open && active !== null) {
+    if (
+      (event.key === "Enter" || event.key === " ") &&
+      open &&
+      active !== null
+    ) {
       event.preventDefault();
       pick(active);
       return true;
@@ -136,69 +137,23 @@ export function FolderRow() {
     <div className="folder-row" ref={root}>
       <label htmlFor="folder-field">Folder</label>
       <div className="folder-combo">
-        <input
+        <button
           ref={field}
           id="folder-field"
-          type="text"
-          spellCheck={false}
+          type="button"
+          className="folder-field"
           role="combobox"
-          aria-autocomplete="none"
+          aria-haspopup="listbox"
           aria-controls="folder-list"
           aria-expanded={open}
           aria-activedescendant={
             open && active !== null ? optionId(active, count) : undefined
           }
-          className={invalid ? "invalid" : ""}
-          aria-invalid={invalid}
-          value={draft ?? folderLabel(selected)}
-          title={invalid ? "This is not a folder" : selected}
-          onFocus={(event) => {
-            // While you type, the field shows the full path.
-            setDraft(selected);
-            const input = event.currentTarget;
-            setTimeout(() => input.select(), 0);
-          }}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setInvalid(false);
-            setActive(null);
-          }}
-          onKeyDown={(event) => {
-            if (listKey(event)) {
-              return;
-            }
-            const input = event.currentTarget;
-            if (event.key === "Enter") {
-              event.preventDefault();
-              void openTypedFolder(input.value).then((opened) => {
-                if (opened) {
-                  close();
-                  input.blur();
-                } else {
-                  setInvalid(true);
-                }
-              });
-            } else if (event.key === "Escape") {
-              input.blur();
-            }
-          }}
-          onBlur={() => {
-            setDraft(null);
-            setInvalid(false);
-          }}
-        />
-        <button
-          type="button"
-          className="folder-toggle"
-          aria-label="Show visited folders"
-          title="Show visited folders"
-          aria-haspopup="listbox"
-          aria-expanded={open}
+          title={selected}
           onClick={() => (open ? close() : void show(null))}
-          onKeyDown={(event) => {
-            listKey(event);
-          }}
+          onKeyDown={listKey}
         >
+          <span className="folder-name">{folderLabel(selected)}</span>
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
             <path d="M3 4.5 6 7.5 9 4.5" />
           </svg>

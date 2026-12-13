@@ -100,56 +100,47 @@ button {
   color: var(--muted);
 }
 
-.folder-row input {
-  flex: 1;
-  min-width: 0;
-  text-overflow: ellipsis;
-  height: 30px;
-  padding: 0 6px;
-  line-height: 1.2;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
-.folder-row input:focus {
-  border-color: var(--accent);
-  outline: none;
-}
-
-.folder-row input.invalid {
-  border-color: var(--waiting);
-}
-
-/* The field, the toggle and the list of visited folders. The list is as wide as the field and the toggle. */
+/* The field, and the list of visited folders under it. The list is as wide as the field. */
 .folder-combo {
   position: relative;
   display: flex;
   flex: 1;
-  gap: 4px;
   min-width: 0;
 }
 
-/* The toggle has the height of the field, so both line up. */
-.folder-toggle {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 30px;
+/* The field is a button that shows the open folder, with an arrow at the right. */
+.folder-field {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
   height: 30px;
-  padding: 0;
+  padding: 0 8px 0 6px;
   color: var(--text);
+  text-align: left;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
 }
 
-.folder-toggle:hover,
-.folder-toggle[aria-expanded="true"] {
+.folder-field:hover,
+.folder-field:focus-visible,
+.folder-field[aria-expanded="true"] {
   border-color: var(--accent);
+  outline: none;
 }
 
-.folder-toggle svg {
+.folder-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-field svg {
+  flex: none;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;

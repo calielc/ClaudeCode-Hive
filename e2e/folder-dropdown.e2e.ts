@@ -24,14 +24,13 @@ describe("the list of visited folders", () => {
   let hive: Hive;
   let page: Page;
   let field: Locator;
-  let toggle: Locator;
+  let name: Locator;
   let list: Locator;
   const folders = {
     alpha: "",
     beta: "",
     gamma: "",
     delta: "",
-    epsilon: "",
   };
 
   before(async () => {
@@ -40,13 +39,12 @@ describe("the list of visited folders", () => {
     // A missing element fails a test after 10 seconds, not after 30.
     page.setDefaultTimeout(10_000);
     field = page.locator(".folder-row #folder-field");
-    toggle = page.locator(".folder-row .folder-toggle");
+    name = field.locator(".folder-name");
     list = page.locator(".folder-row #folder-list");
     folders.alpha = join(hive.fixture.home, "alpha-api");
     folders.beta = join(hive.fixture.home, "beta-web");
     folders.gamma = join(hive.fixture.home, "gamma-docs");
     folders.delta = join(hive.fixture.home, "projects", "delta-picked");
-    folders.epsilon = join(hive.fixture.home, "epsilon-typed");
     for (const folder of Object.values(folders)) {
       mkdirSync(folder, { recursive: true });
     }
@@ -91,20 +89,26 @@ describe("the list of visited folders", () => {
     return listed.map((item) => item.folder);
   }
 
-  async function openTyped(folder: string): Promise<void> {
-    await field.click();
-    await field.fill(folder);
-    await field.press("Enter");
+  async function openList(): Promise<void> {
+    if ((await list.count()) === 0) {
+      await field.click();
+    }
+    await list.waitFor();
+  }
+
+  /** Opens a folder through the picker item, so that the folder joins the list. */
+  async function visit(folder: string): Promise<void> {
+    await stubPicker({ canceled: false, filePaths: [folder] });
+    await openList();
+    await list.locator("li.folder-option.folder-pick").click();
     await eventually(async () =>
       assert.equal((await hive.state()).selectedFolder, folder),
     );
+    await eventually(async () => assert.equal(await list.count(), 0));
   }
 
-  async function openList(): Promise<void> {
-    if ((await list.count()) === 0) {
-      await toggle.click();
-    }
-    await list.waitFor();
+  async function shownName(): Promise<string | null> {
+    return (await name.textContent())?.trim() ?? null;
   }
 
   /** A pointer press outside the folder row closes the list. It hits the empty pane area, which the list cannot cover. */
@@ -141,30 +145,27 @@ describe("the list of visited folders", () => {
     return active[0]?.pick ? PICK_TEXT : active[0]?.title;
   }
 
-  test("is a closed combobox with a toggle and without the old folder button", async () => {
-    assert.equal(await field.inputValue(), basename(hive.fixture.home));
+  test("is a closed select-only combobox without a text field and without the old folder button", async () => {
+    assert.equal(await shownName(), basename(hive.fixture.home));
     assert.equal(
       await page.locator('.folder-row label[for="folder-field"]').textContent(),
       "Folder",
     );
+    assert.equal(await field.evaluate((node) => node.tagName), "BUTTON");
+    assert.equal(await page.locator(".folder-row input").count(), 0);
     assert.equal(await field.getAttribute("role"), "combobox");
-    assert.equal(await field.getAttribute("aria-autocomplete"), "none");
+    assert.equal(await field.getAttribute("aria-haspopup"), "listbox");
     assert.equal(await field.getAttribute("aria-controls"), "folder-list");
     assert.equal(await field.getAttribute("aria-expanded"), "false");
     assert.equal(await field.getAttribute("aria-activedescendant"), null);
-    assert.equal(
-      await toggle.getAttribute("aria-label"),
-      "Show visited folders",
-    );
-    assert.equal(await toggle.getAttribute("aria-haspopup"), "listbox");
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(await field.getAttribute("title"), hive.fixture.home);
     assert.equal(await page.locator(".folder-row .icon-button").count(), 0);
     assert.equal(await page.locator("#folder-list").count(), 0);
   });
 
-  test("the toggle lists the visited workspaces newest first, marks the current one and ends with the picker item", async () => {
-    await openTyped(folders.alpha);
-    await openTyped(folders.beta);
+  test("a click on the field lists the visited workspaces newest first, marks the current one and ends with the picker item", async () => {
+    await visit(folders.alpha);
+    await visit(folders.beta);
     await openList();
 
     assert.equal(await list.getAttribute("role"), "listbox");
@@ -175,7 +176,6 @@ describe("the list of visited folders", () => {
       1,
     );
     assert.equal(await field.getAttribute("aria-expanded"), "true");
-    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
 
     const all = await items();
     const workspaces = all.filter((item) => !item.pick);
@@ -208,7 +208,6 @@ describe("the list of visited folders", () => {
 
     await pressOutside();
     assert.equal(await field.getAttribute("aria-expanded"), "false");
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
   });
 
   test("reads the list again each time it opens", async () => {
@@ -218,7 +217,7 @@ describe("the list of visited folders", () => {
     assert.equal(earlier.length, 3);
     await pressOutside();
 
-    await openTyped(folders.gamma);
+    await visit(folders.gamma);
     await openList();
     const now = await workspaceItems();
     assert.deepEqual(
@@ -243,8 +242,7 @@ describe("the list of visited folders", () => {
     );
     await eventually(async () => assert.equal(await list.count(), 0));
     assert.equal(await field.getAttribute("aria-expanded"), "false");
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-    assert.equal(await field.inputValue(), labelOf(folders.alpha));
+    assert.equal(await shownName(), labelOf(folders.alpha));
   });
 
   test("the picker item opens the folder that the picker gives, and that folder is then in the list", async () => {
@@ -257,7 +255,7 @@ describe("the list of visited folders", () => {
     );
     assert.equal(await pickerCalls(), 1);
     await eventually(async () => assert.equal(await list.count(), 0));
-    assert.equal(await field.inputValue(), labelOf(folders.delta));
+    assert.equal(await shownName(), labelOf(folders.delta));
 
     await openList();
     const now = await workspaceItems();
@@ -280,15 +278,15 @@ describe("the list of visited folders", () => {
     await eventually(async () => assert.equal(await pickerCalls(), 1));
     await eventually(async () => assert.equal(await list.count(), 0));
     assert.equal((await hive.state()).selectedFolder, folders.delta);
-    assert.equal(await field.inputValue(), labelOf(folders.delta));
+    assert.equal(await shownName(), labelOf(folders.delta));
 
     await openList();
     assert.deepEqual(await shown(), earlier);
     await pressOutside();
   });
 
-  test("ArrowDown on the field opens the list, the arrows move the active option without a wrap, and Enter picks it", async () => {
-    await field.click();
+  test("ArrowDown on the closed field opens the list, the arrows move the active option without a wrap, and Enter picks it", async () => {
+    await field.focus();
     await field.press("ArrowDown");
     await list.waitFor();
     assert.equal(await field.getAttribute("aria-expanded"), "true");
@@ -325,86 +323,59 @@ describe("the list of visited folders", () => {
     );
     await eventually(async () => assert.equal(await list.count(), 0));
     assert.equal(await field.getAttribute("aria-activedescendant"), null);
-    assert.equal(await field.inputValue(), labelOf(target));
+    assert.equal(await shownName(), labelOf(target));
   });
 
-  test("ArrowDown on the toggle opens the list with the first option active, and a press outside closes it", async () => {
+  test("a list that the keys opened has the first option active, and a press outside closes it", async () => {
     const current = (await hive.state()).selectedFolder;
-    await toggle.focus();
-    await toggle.press("ArrowDown");
+    await field.focus();
+    await field.press("ArrowDown");
     await list.waitFor();
-    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
     const first = (await workspaceItems())[0];
     assert.equal(first?.active, true);
     assert.equal(await activeTitle(), first?.title);
 
     await pressOutside();
     assert.equal(await field.getAttribute("aria-activedescendant"), null);
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(await field.getAttribute("aria-expanded"), "false");
     assert.equal((await hive.state()).selectedFolder, current);
   });
 
-  test("Escape closes the list and keeps the typed text, and a second Escape drops the text", async () => {
+  test("Escape closes the list and changes nothing", async () => {
     const current = (await hive.state()).selectedFolder;
-    const typed = "~/not-a-folder-31";
-    await field.click();
-    await field.fill(typed);
+    await field.focus();
     await field.press("ArrowDown");
     await list.waitFor();
 
     await field.press("Escape");
     await eventually(async () => assert.equal(await list.count(), 0));
     assert.equal(await field.getAttribute("aria-expanded"), "false");
-    assert.equal(await field.inputValue(), typed);
-
-    await field.press("Escape");
-    await eventually(async () =>
-      assert.equal(await field.inputValue(), labelOf(current)),
-    );
+    assert.equal(await shownName(), labelOf(current));
     assert.equal((await hive.state()).selectedFolder, current);
   });
 
-  test("Enter without an active option opens the typed path, also while the list is open", async () => {
+  test("Space on the active option picks it, and a second click on the field closes an open list", async () => {
+    await field.focus();
+    await field.press("ArrowDown");
+    await list.waitFor();
+    await field.press("ArrowDown");
+    const target = await activeTitle();
+    assert.ok(target && target !== (await hive.state()).selectedFolder);
+    await field.press(" ");
+    await eventually(async () =>
+      assert.equal((await hive.state()).selectedFolder, target),
+    );
+    await eventually(async () => assert.equal(await list.count(), 0));
+
     await openList();
     await field.click();
-    await field.fill(folders.epsilon);
-    assert.equal(await field.getAttribute("aria-activedescendant"), null);
-    assert.equal(await list.count(), 1);
-    await field.press("Enter");
-
-    await eventually(async () =>
-      assert.equal((await hive.state()).selectedFolder, folders.epsilon),
-    );
-    assert.equal(await field.getAttribute("aria-invalid"), "false");
-    assert.equal(await field.inputValue(), labelOf(folders.epsilon));
     await eventually(async () => assert.equal(await list.count(), 0));
-  });
-
-  test("a path that is not a folder is marked and keeps the list open", async () => {
-    await openList();
-    await field.click();
-    await field.fill(join(hive.fixture.home, "no-such-folder"));
-    await field.press("Enter");
-
-    await eventually(async () =>
-      assert.equal(await field.getAttribute("aria-invalid"), "true"),
-    );
-    assert.equal(await list.count(), 1);
-    assert.equal((await hive.state()).selectedFolder, folders.epsilon);
-    await pressOutside();
-  });
-
-  test("the arrow button closes an open list", async () => {
-    await openList();
-    await toggle.click();
-
-    await eventually(async () => assert.equal(await list.count(), 0));
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(await field.getAttribute("aria-expanded"), "false");
   });
 
   test("the list closes when the keyboard focus leaves the row", async () => {
     await openList();
-    await toggle.focus();
+    await field.focus();
     await page.keyboard.press("Tab");
 
     await eventually(async () => assert.equal(await list.count(), 0));
@@ -412,7 +383,7 @@ describe("the list of visited folders", () => {
 
   test("Enter on the picker item, reached with the keys, opens the folder that the picker gives", async () => {
     await stubPicker({ canceled: false, filePaths: [folders.gamma] });
-    await field.click();
+    await field.focus();
     await field.press("ArrowDown");
     await list.waitFor();
     const shown = await items();

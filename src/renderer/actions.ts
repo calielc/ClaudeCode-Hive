@@ -507,16 +507,6 @@ export async function pickFolder(): Promise<void> {
   }
 }
 
-/** A folder path typed into the folder field. Gives false when the path is not a folder, so the field can show it. */
-export async function openTypedFolder(path: string): Promise<boolean> {
-  const folder = await hive().resolveFolder(path);
-  if (!folder) {
-    return false;
-  }
-  selectFolder(folder);
-  return true;
-}
-
 export function setSplit(patch: { splitX?: number; splitY?: number }): void {
   const clamp = (value: number): number =>
     Math.min(0.85, Math.max(0.15, value));

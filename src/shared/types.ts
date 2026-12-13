@@ -212,8 +212,6 @@ export interface HiveApi {
     title: string,
     temporary: boolean,
   ): Promise<boolean>;
-  /** The folder of a path that the user typed, or null when it is not a folder. `~` means the home folder. */
-  resolveFolder(path: string): Promise<string | null>;
   setOpenTabs(tabs: OpenTabRef[]): void;
   /** Opens a web link in the default browser of the system, where the user is already logged in. */
   openExternal(url: string): void;

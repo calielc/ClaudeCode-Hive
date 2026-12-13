@@ -1,6 +1,6 @@
 # Hive: tech stack and architecture
 
-This file describes how Hive is built, how to run and test it, and why. `docs/FEATURES.md` describes the product side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `32deeeb`.
+This file describes how Hive is built, how to run and test it, and why. `docs/FEATURES.md` describes the product side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `785e2b4`.
 
 ## 1. Stack
 
@@ -42,7 +42,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/main/hooks.ts` and `hooks-settings.ts` with `scripts/hook.cjs` and `scripts/statusline-tap.cjs`: the hook installer and the two scripts that it installs.
 - `src/main/pty-env.ts`: removes the variables that mark a Claude Code session, and its `NO_COLOR`, from the environment of a terminal. `scripts/start.ts` uses it too, so a Hive that you start from a Claude Code session draws in colour.
 - `src/main/temporary.ts`: marks a new session as temporary (a file in the `temporary` folder of its workspace; the sweep also reads the old folder `~/.claude-sessions/temporary`) and deletes what Claude Code saved about it when its process ends, at quit, or at the next start. A new session is marked only when it has no transcript, so it cannot delete an existing one by mistake. `markExisting` marks a session with a transcript, and the main process calls it only after the user confirms in a dialog. `keepSession` removes the mark.
-- `src/main/folder-path.ts`: turns a folder path that the user typed into the absolute path of a folder that exists, with `~` for the home folder.
+- `src/main/folder-path.ts`: turns a folder path into the absolute path of a folder that exists, with `~` for the home folder. The folder picker uses it for its start folder.
 - `src/main/external-url.ts`: the links that can open outside the app.
 - `src/main/update-check.ts`: the check for a newer release. It compares versions, reads the answer of the GitHub API and runs the timer.
 - `src/renderer/panes.ts`: the pure placement logic of `docs/FEATURES.md`, section 4.
@@ -55,7 +55,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `src/renderer/App.tsx`: the root of the page. It starts the polling, handles the menu events and the keys, and shows the left panel and the panes.
 - `src/renderer/usage-forecast.ts`, `usage-color.ts` and `sidebar-width.ts`: the usage forecast and its label, the color of a usage bar, and the limits of the left panel width.
 - `src/renderer/components/StateDot.tsx`: the state cell, with its text label.
-- `src/renderer/components/`: `WorkspaceBlocked` (the notice for a workspace that another Hive owns), `Sidebar`, `FolderRow` (the folder field with the list of visited workspaces), `SidebarSplitter` (the width of the left panel), `Panes` (top bar, tabs, panes, splitters), `AgentView` (agent and shell list, agent transcript and shell output), `ContextMenu`, `Toasts` (the reminders that fired), `PluginsDialog` (the plugins of the open workspace), `UndockedView`, `reorder` and `a11y`.
+- `src/renderer/components/`: `WorkspaceBlocked` (the notice for a workspace that another Hive owns), `Sidebar`, `FolderRow` (the folder field, a select-only combobox with the list of visited workspaces), `SidebarSplitter` (the width of the left panel), `Panes` (top bar, tabs, panes, splitters), `AgentView` (agent and shell list, agent transcript and shell output), `ContextMenu`, `Toasts` (the reminders that fired), `PluginsDialog` (the plugins of the open workspace), `UndockedView`, `reorder` and `a11y`.
 - `src/renderer/reminder-time.ts`: the presets, tomorrow morning and the text of a reminder time.
 - `src/renderer/themes.ts`, `format.ts`, `shortcuts.ts` and `styles.css`: themes and tag colors, formatting, keys and styles.
 - `e2e/`: the end-to-end tests. `app.ts` starts Hive, `fixture.ts` makes the fake sessions, and `fake-claude.cjs` replaces the `claude` command. See section 12.3.
@@ -89,7 +89,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 
 ## 5. IPC
 
-- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `workspace:open`, `workspace:list`, `reminders:list`, `reminders:set`, `reminders:remove`, `sessions:delete`, `sessions:setTemporary`, `app:resolveFolder`, `clipboard:write`, `clipboard:read`, `pty:attach` and `update:get`.
+- Calls with an answer: `sessions:scan`, `sessions:search`, `agents:list`, `agents:transcript`, `shells:list`, `shells:output`, `background:list`, `background:detail`, `usage:read`, `hooks:status`, `hooks:install`, `dialog:pickFolder`, `plugins:read`, `plugins:write`, `plugins:check`, `workspace:open`, `workspace:list`, `reminders:list`, `reminders:set`, `reminders:remove`, `sessions:delete`, `sessions:setTemporary`, `clipboard:write`, `clipboard:read`, `pty:attach` and `update:get`.
 - Two calls that the preload makes at start and waits for: `app:home` and `app:init`. `app:home` returns the home folder from the operating system, not from the `HOME` variable. A shell can set `HOME` to a path style that Windows does not use. `app:init` gives the global settings and the open workspace (or the pid that blocks it), so the first render has its settings. An undocked window sends `readonly`, so it never takes a lock.
 - Messages without an answer: `tabs:setOpen`, `app:openExternal`, `app:openFolder`, `plugins:openFile`, `workspace:release`, `workspace:saveSettings`, `workspace:saveTabs`, `global:save`, `badge:set`, `theme:menu`, `layout:menu`, `sessions:temporary`, `pty:write`, `pty:resize`, `pty:kill`, `windows:undock`, `windows:dock` and `windows:setTitle`.
 - Events to the pages: `pty:data`, `pty:exit`, `windows:docked-back`, `windows:closed`, `windows:reveal`, `layout:set`, `theme:set`, `shortcut:cycle`, `menu:newSession`, `plugins:edit`, `workspace:settings`, `reminders:changed`, `reminders:open` and `update:available`.

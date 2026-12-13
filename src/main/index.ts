@@ -491,9 +491,6 @@ function registerIpc(): void {
   ipcMain.on("app:home", (event) => {
     event.returnValue = homedir();
   });
-  ipcMain.handle("app:resolveFolder", (_event, path: unknown) =>
-    resolveFolder(path, homedir()),
-  );
   ipcMain.handle("usage:read", () => readUsage());
   ipcMain.handle("update:get", () => updates?.available ?? null);
   ipcMain.handle("hooks:status", () => hooksStatus());

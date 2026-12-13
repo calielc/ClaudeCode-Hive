@@ -46,7 +46,6 @@ const api: HiveApi = {
   pickFolder: (startIn) => ipcRenderer.invoke("dialog:pickFolder", startIn),
   markTemporary: (folder, id) =>
     ipcRenderer.send("sessions:temporary", folder, id),
-  resolveFolder: (path) => ipcRenderer.invoke("app:resolveFolder", path),
   setOpenTabs: (tabs: OpenTabRef[]) => ipcRenderer.send("tabs:setOpen", tabs),
   openExternal: (url) => ipcRenderer.send("app:openExternal", url),
   writeClipboard: (text) => ipcRenderer.invoke("clipboard:write", text),
