@@ -126,15 +126,27 @@ describe("a workspace that another Hive owns", () => {
     await blocked.close();
   });
 
-  test("is blocked with a notice and a way to choose another folder", async () => {
+  test("is blocked with a notice that gives the whole path", async () => {
     const { page } = blocked;
-    await page
-      .getByRole("alertdialog", {
-        name: "This workspace is open in another Hive",
-      })
-      .waitFor();
-    await page.getByRole("button", { name: "Choose another folder" }).waitFor();
+    const dialog = page.getByRole("alertdialog", {
+      name: "This workspace is open in another Hive",
+    });
+    await dialog.waitFor();
+    await dialog.getByText(blocked.fixture.home).first().waitFor();
     assert.notEqual((await blocked.state()).workspaceBlocked, null);
+  });
+
+  test("offers the list of workspaces and the folder picker in the notice", async () => {
+    const { page } = blocked;
+    const dialog = page.getByRole("alertdialog");
+    const field = dialog.getByRole("combobox");
+    assert.equal(await field.textContent(), blocked.fixture.home);
+    await field.click();
+    await dialog
+      .getByRole("option", { name: "Select a new folder…" })
+      .waitFor();
+    await field.click();
+    await dialog.getByRole("listbox").waitFor({ state: "detached" });
   });
 
   test("works after the owner is gone and the user opens a free folder", async () => {

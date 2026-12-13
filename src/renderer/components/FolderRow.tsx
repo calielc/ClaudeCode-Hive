@@ -9,11 +9,12 @@ import { pickFolder, switchWorkspace } from "../actions";
 import { abbreviatePath } from "../format";
 import { getState, useStore } from "../state";
 
-const PICK_ID = "folder-option-pick";
-
 /** The home folder shows as its own name, for example "calie", because a lone "~" is a tiny glyph. Other folders start with "~". */
-function folderLabel(folder: string): string {
+function folderLabel(folder: string, fullPath: boolean): string {
   const home = window.hive.home;
+  if (fullPath) {
+    return folder;
+  }
   if (home && folder === home) {
     return home.split(/[\\/]/).filter(Boolean).pop() ?? home;
   }
@@ -27,15 +28,27 @@ function sameFolder(left: string, right: string): boolean {
     : left === right;
 }
 
-function optionId(index: number, count: number): string {
-  return index === count ? PICK_ID : `folder-option-${index}`;
+function optionId(prefix: string, index: number, count: number): string {
+  return index === count
+    ? `${prefix}-option-pick`
+    : `${prefix}-option-${index}`;
+}
+
+interface FolderRowProps {
+  /** The start of every element id. A page with two rows gives each row its own prefix. */
+  idPrefix?: string;
+  /** Shows the whole path of each folder, with no "~" for the home folder. */
+  fullPath?: boolean;
 }
 
 /**
  * The folder field. It shows the open folder, and a click opens the list of visited folders. The last item of the
  * list opens the folder picker. The arrow keys open the list, and Escape or a click elsewhere closes it.
  */
-export function FolderRow() {
+export function FolderRow({
+  idPrefix = "folder",
+  fullPath = false,
+}: FolderRowProps) {
   const selected = useStore((state) => state.selectedFolder);
   // The visited folders while the list is open, and null while it is closed.
   const [folders, setFolders] = useState<string[] | null>(null);
@@ -135,25 +148,27 @@ export function FolderRow() {
   const count = folders?.length ?? 0;
   return (
     <div className="folder-row" ref={root}>
-      <label htmlFor="folder-field">Folder</label>
+      <label htmlFor={`${idPrefix}-field`}>Folder</label>
       <div className="folder-combo">
         <button
           ref={field}
-          id="folder-field"
+          id={`${idPrefix}-field`}
           type="button"
           className="folder-field"
           role="combobox"
           aria-haspopup="listbox"
-          aria-controls="folder-list"
+          aria-controls={`${idPrefix}-list`}
           aria-expanded={open}
           aria-activedescendant={
-            open && active !== null ? optionId(active, count) : undefined
+            open && active !== null
+              ? optionId(idPrefix, active, count)
+              : undefined
           }
           title={selected}
           onClick={() => (open ? close() : void show(null))}
           onKeyDown={listKey}
         >
-          <span className="folder-name">{folderLabel(selected)}</span>
+          <span className="folder-name">{folderLabel(selected, fullPath)}</span>
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
             <path d="M3 4.5 6 7.5 9 4.5" />
           </svg>
@@ -161,7 +176,7 @@ export function FolderRow() {
         {folders && (
           // A press on the list keeps the focus in the field.
           <ul
-            id="folder-list"
+            id={`${idPrefix}-list`}
             className="folder-list"
             // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: The listbox pattern of a combobox: the field keeps the focus and points at the active option.
             role="listbox"
@@ -173,7 +188,7 @@ export function FolderRow() {
               // biome-ignore lint/a11y/useKeyWithClickEvents: The keys of the field pick the active option.
               <li
                 key={folder}
-                id={optionId(index, count)}
+                id={optionId(idPrefix, index, count)}
                 // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: The listbox pattern of a combobox: the field keeps the focus and points at the active option.
                 role="option"
                 aria-selected={sameFolder(folder, selected)}
@@ -181,13 +196,13 @@ export function FolderRow() {
                 className={`folder-option${index === active ? " active" : ""}${sameFolder(folder, selected) ? " current" : ""}`}
                 onClick={() => pick(index)}
               >
-                {folderLabel(folder)}
+                {folderLabel(folder, fullPath)}
               </li>
             ))}
             {/* biome-ignore lint/a11y/useFocusableInteractive: The listbox pattern of a combobox: the field keeps the focus and points at the active option. */}
             {/* biome-ignore lint/a11y/useKeyWithClickEvents: The keys of the field pick the active option. */}
             <li
-              id={PICK_ID}
+              id={`${idPrefix}-option-pick`}
               // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: The listbox pattern of a combobox: the field keeps the focus and points at the active option.
               role="option"
               aria-selected={false}

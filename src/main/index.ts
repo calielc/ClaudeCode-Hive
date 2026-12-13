@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type {
   AppInit,
@@ -199,13 +199,9 @@ function broadcast(channel: string, ...args: unknown[]): void {
   }
 }
 
-/** The title of the main window: "Hive: " and the name of the open workspace. The home folder shows as "~". */
+/** The title of the main window: "Hive: " and the whole path of the open workspace. */
 function mainTitle(): string {
-  const name =
-    activeWorkspace === homedir()
-      ? "~"
-      : basename(activeWorkspace) || activeWorkspace;
-  return `Hive: ${name}`;
+  return `Hive: ${activeWorkspace}`;
 }
 
 function updateMainTitles(): void {
