@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type {
   AppInit,
@@ -199,15 +199,35 @@ function broadcast(channel: string, ...args: unknown[]): void {
   }
 }
 
+/** The title of the main window: "Hive: " and the name of the open workspace. The home folder shows as "~". */
+function mainTitle(): string {
+  const name =
+    activeWorkspace === homedir()
+      ? "~"
+      : basename(activeWorkspace) || activeWorkspace;
+  return `Hive: ${name}`;
+}
+
+function updateMainTitles(): void {
+  const title = mainTitle();
+  for (const window of mainWindows) {
+    if (!window.isDestroyed()) {
+      window.setTitle(title);
+    }
+  }
+}
+
 function createMainWindow(): BrowserWindow {
   const window = baseWindow({
     width: 1400,
     height: 860,
     minWidth: 900,
     minHeight: 500,
-    title: "Hive",
+    title: mainTitle(),
   });
   mainWindows.add(window);
+  // The page has its own title, so the window keeps the title that names the workspace.
+  window.on("page-title-updated", (event) => event.preventDefault());
   window.on("closed", () => mainWindows.delete(window));
   loadRenderer(window);
   return window;
@@ -417,6 +437,7 @@ function enterWorkspace(folder: string) {
   if (result.ok) {
     activeWorkspace = result.folder;
     saveGlobal({ lastWorkspace: result.folder });
+    updateMainTitles();
     broadcast("workspace:settings", result.data.settings);
   }
   return result;
