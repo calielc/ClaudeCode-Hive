@@ -276,6 +276,7 @@ const ptys = new PtyManager(
     setTimeout(() => forgetTemporary(exit.id), 2000);
     broadcast("pty:exit", exit);
   },
+  (branch) => broadcast("pty:branched", branch),
 );
 
 function reveal(id: string): void {
@@ -668,6 +669,11 @@ function registerIpc(): void {
     ptys.resize(id, cols, rows),
   );
   ipcMain.on("pty:kill", (_event, id: string) => ptys.kill(id));
+  ipcMain.handle("pty:branch", (_event, id: unknown, name: unknown) =>
+    typeof id === "string"
+      ? ptys.branch(id, typeof name === "string" ? name : "")
+      : false,
+  );
   ipcMain.handle(
     "sessions:setTemporary",
     async (

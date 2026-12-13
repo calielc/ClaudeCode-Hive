@@ -1,5 +1,11 @@
-import type { OpenTabRef, Reminder, SessionInfo } from "@shared/types";
+import type {
+  OpenTabRef,
+  PtyBranch,
+  Reminder,
+  SessionInfo,
+} from "@shared/types";
 import { clampFontSize } from "./font-size";
+import { branchTitle } from "./format";
 import {
   activate as activatePane,
   addTab,
@@ -192,8 +198,45 @@ export function removeReminder(sessionId: string): void {
   void hive().reminders.remove(sessionId);
 }
 
-function openTab(tab: Tab): void {
-  createEntry(tab.id, tab.folder, tab.resume, themeNamed(getState().themeName));
+/**
+ * Opens a branch of a session as a new tab. The parent tab and its process stay as they are. The new process
+ * resumes the parent into a copy, so it is a normal session even when the parent is temporary.
+ */
+export function openBranch(branch: PtyBranch): void {
+  const { tabs, openSessions } = getState();
+  const parent = tabs.find((tab) => tab.id === branch.parentId);
+  // Another window can send the same event, and the parent can belong to another workspace.
+  if (!parent || tabs.some((tab) => tab.id === branch.id)) {
+    return;
+  }
+  const parentTitle =
+    openSessions.find((session) => session.id === parent.id)?.title ??
+    parent.title;
+  openTab(
+    {
+      id: branch.id,
+      folder: parent.folder,
+      title: branchTitle(branch.name, parentTitle),
+      // After a restart of Hive the branch resumes from its own transcript.
+      resume: true,
+    },
+    branch.parentId,
+  );
+}
+
+/** Branches an open session from the menu. Nothing happens for a session that has no transcript yet. */
+export function branchSession(id: string): void {
+  void hive().pty.branch(id);
+}
+
+function openTab(tab: Tab, forkOf?: string): void {
+  createEntry(
+    tab.id,
+    tab.folder,
+    tab.resume,
+    themeNamed(getState().themeName),
+    forkOf,
+  );
   setState((current) => ({ tabs: [...current.tabs, tab] }));
   applyPanes(addTab(paneState(), tab.id));
   syncOpenTabs();
@@ -640,6 +683,7 @@ export function startMainWindow(): void {
       }
     }
   });
+  hive().pty.onBranch(openBranch);
   hive().windows.onDockedBack((id) => {
     if (getState().tabs.some((tab) => tab.id === id)) {
       applyPanes(dockBack(paneState(), id));

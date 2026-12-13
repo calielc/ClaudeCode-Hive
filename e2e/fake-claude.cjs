@@ -1,5 +1,13 @@
 // A stand-in for the `claude` command in the e2e tests. It prints a marker and echoes every input, so a test can see what the terminal sends.
 console.log("HIVE-E2E-READY");
+// The arguments show as a line, so a test can see the session id and the parent that Hive put in the command.
+if (process.argv.length > 2) {
+  console.log(`args:${process.argv.slice(2).join(" ")}`);
+}
+// The argument "raw" gives each key at once, like the real prompt of Claude Code. Without it, the terminal collects a whole line.
+if (process.argv.includes("raw") && process.stdin.isTTY) {
+  process.stdin.setRawMode(true);
+}
 process.stdin.on("data", (chunk) => {
   process.stdout.write(`echo:${JSON.stringify(String(chunk))}\n`);
 });
