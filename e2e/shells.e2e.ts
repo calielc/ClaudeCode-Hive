@@ -66,8 +66,9 @@ describe("the background shells of a session", () => {
     const rows = await card(hive.page, "Fix login flow")
       .locator(".agent-row")
       .allTextContents();
+    // The shell rows can load a moment later, so only the first and the last row are fixed here.
     assert.match(rows[0] ?? "", /Investigate the QR login flow/);
-    assert.match(rows[1] ?? "", /Session/);
+    assert.match(rows.at(-1) ?? "", /Session/);
     assert.equal(
       await agentRow("Investigate the QR login flow").getAttribute("data-kind"),
       null,
