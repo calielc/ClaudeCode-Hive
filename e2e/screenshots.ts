@@ -57,6 +57,12 @@ function buildDemo(fixture: Fixture): void {
       prompt: "Fix the redirect after the QR login",
       state: "working" as const,
       ageMs: 1 * MINUTE,
+      usage: {
+        input: 4_000,
+        cacheCreation: 8_000,
+        cacheRead: 40_000,
+        output: 3_000,
+      },
     },
     {
       id: IDS.search,
@@ -66,6 +72,12 @@ function buildDemo(fixture: Fixture): void {
       prompt: "Refactor the search worker",
       state: "waiting" as const,
       ageMs: 2 * MINUTE,
+      usage: {
+        input: 2_000,
+        cacheCreation: 6_000,
+        cacheRead: 122_000,
+        output: 4_000,
+      },
     },
     {
       id: IDS.notes,
@@ -74,6 +86,12 @@ function buildDemo(fixture: Fixture): void {
       model: "claude-haiku-5-5",
       prompt: "Write the release notes",
       ageMs: 9 * MINUTE,
+      usage: {
+        input: 1_000,
+        cacheCreation: 2_000,
+        cacheRead: 15_000,
+        output: 1_500,
+      },
     },
     {
       id: IDS.deps,
