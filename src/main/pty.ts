@@ -197,8 +197,8 @@ export class PtyManager {
   }
 
   /**
-   * Sends input to the process. A `/branch` line that the user ends with Enter does not reach Claude Code. It would
-   * switch the process to a new session id, but Hive ties each tab to one id. So the line is cleared, and Hive opens
+   * Sends input to the process. A `/branch` line that the user ends with Enter does not reach Claude Code.
+   * Claude Code switches the process to a new session id then, but Hive ties each tab to one id. So the line is cleared, and Hive opens
    * the branch in a new tab. If the keys leave doubt about the line, or the session has no transcript, Claude Code
    * gets the input as typed.
    */

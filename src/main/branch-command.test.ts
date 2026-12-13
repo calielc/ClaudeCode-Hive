@@ -116,10 +116,26 @@ describe("following the keys", () => {
   });
 
   test("an escape sequence that comes in two writes still ends cleanly", () => {
-    const result = type(["\x1b", "[", "1;5", "D", ...chars("/branch")]);
+    const result = type(["\x1b[", "1;5", "D", ...chars("/branch")]);
     assert.equal(result.state.uncertain, true);
     assert.equal(result.state.mode, "text");
     assert.equal(type(["\r"], result.state).branch, undefined);
+  });
+
+  test("a focus report does not change the line", () => {
+    const result = type([...chars("/branch"), "\x1b[I", "\x1b[O", "\r"]);
+    assert.deepEqual(result.branch, { name: "" });
+    assert.equal(
+      type([...chars("/bra"), "\x1b[I", ...chars("nch"), "\r"]).branch?.name,
+      "",
+    );
+  });
+
+  test("an Escape key that ends a write makes the line uncertain", () => {
+    const result = type([...chars("/branch"), "\x1b", "\r"]);
+    assert.equal(result.branch, undefined);
+    assert.equal(result.state.mode, "text");
+    assert.equal(result.state.uncertain, false);
   });
 
   test("the Tab key makes the line uncertain", () => {

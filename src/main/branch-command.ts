@@ -34,6 +34,8 @@ export function emptyLine(): LineState {
 
 const ESCAPE = "\x1b";
 const PASTE_START = "200~";
+/** The reports of a terminal that has the focus mode on: the window got the focus, or lost it. */
+const FOCUS_EVENTS = ["I", "O"];
 const PASTE_END = `${ESCAPE}[201~`;
 const NAME_LIMIT = 100;
 
@@ -50,12 +52,7 @@ export function parseBranchLine(text: string): BranchRequest | undefined {
 export function feed(previous: LineState, data: string): FeedResult {
   const state = { ...previous };
   // A single key is one character. Several printable characters in one write mean a paste or an input method.
-  const printable = [...data].filter(
-    (char) => char >= " " && char !== "\x7f" && char !== ESCAPE,
-  );
-  if (state.mode === "text" && printable.length > 1) {
-    state.uncertain = true;
-  }
+  let typed = 0;
   let forwardEnd = data.length;
   let branch: BranchRequest | undefined;
   let index = 0;
@@ -77,18 +74,21 @@ export function feed(previous: LineState, data: string): FeedResult {
       } else {
         // An Escape with a key, such as Alt+Enter, which adds a line to the prompt.
         state.mode = "text";
+        state.uncertain = true;
       }
     } else if (state.mode === "ss3") {
       state.mode = "text";
+      state.uncertain = true;
     } else if (state.mode === "csi") {
       state.tail += char;
       if (char >= "@" && char <= "~") {
         state.mode = state.tail === PASTE_START ? "paste" : "text";
+        // The window gained or lost the focus. The line does not change.
+        state.uncertain ||= !FOCUS_EVENTS.includes(state.tail);
         state.tail = "";
       }
     } else if (char === ESCAPE) {
       state.mode = "escape";
-      state.uncertain = true;
     } else if (char === "\r") {
       const request = state.uncertain ? undefined : parseBranchLine(state.text);
       if (request) {
@@ -107,9 +107,20 @@ export function feed(previous: LineState, data: string): FeedResult {
     } else if (char < " ") {
       // Tab, a line feed and the other control keys move the cursor or change the line in ways that the keys do not tell.
       state.uncertain = true;
-    } else if (!state.uncertain) {
-      state.text += char;
+    } else {
+      typed += 1;
+      if (typed > 1) {
+        state.uncertain = true;
+      }
+      if (!state.uncertain) {
+        state.text += char;
+      }
     }
+  }
+  // A terminal writes a whole escape sequence at once. An Escape key that ends a write is a key on its own.
+  if (state.mode === "escape") {
+    state.mode = "text";
+    state.uncertain = true;
   }
   return {
     state,
