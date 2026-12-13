@@ -131,6 +131,63 @@ describe("following the keys", () => {
     );
   });
 
+  test("mouse reports do not change the line", () => {
+    // Claude Code turns on the mouse, so each move of the pointer sends a report like these.
+    const move = "\x1b[<35;57;28M";
+    const click = "\x1b[<0;10;5M";
+    const release = "\x1b[<0;10;5m";
+    const result = type([
+      move,
+      ...chars("/br"),
+      move,
+      click,
+      release,
+      ...chars("anch"),
+      move,
+      "\r",
+    ]);
+    assert.deepEqual(result.branch, { name: "" });
+    assert.equal(
+      type([...chars("/branch my name"), move, "\r"]).branch?.name,
+      "my name",
+    );
+  });
+
+  test("answers of the terminal do not change the line", () => {
+    const answers = [
+      "\x1b[?1;2c", // device attributes
+      "\x1b[>0;276;0c", // secondary device attributes
+      "\x1b[24;80R", // cursor position
+      "\x1b]11;rgb:1a1b/1b26/2626\x1b\\", // background color, ends with ESC \
+      "\x1b]10;rgb:c0c0/caca/f5f5\x07", // foreground color, ends with Bell
+      "\x1bP>|xterm.js(6.0)\x1b\\", // terminal name
+    ];
+    for (const answer of answers) {
+      const result = type([...chars("/bra"), answer, ...chars("nch"), "\r"]);
+      assert.deepEqual(result.branch, { name: "" }, answer);
+    }
+  });
+
+  test("Alt+P and Alt+] do not start a string that never ends", () => {
+    for (const key of ["\x1bP", "\x1b]", "\x1b_", "\x1b^"]) {
+      const result = type([...chars("/branch"), key, "\r"]);
+      assert.equal(result.branch, undefined, key);
+      assert.equal(result.state.mode, "text", key);
+      // The next Enter cleared the doubt, so the next line can branch.
+      assert.equal(result.state.uncertain, false, key);
+      assert.deepEqual(
+        type([...chars("/branch"), "\r"], result.state).branch,
+        { name: "" },
+        key,
+      );
+    }
+  });
+
+  test("an arrow key still makes the line uncertain after a mouse report", () => {
+    const result = type([...chars("/branch"), "\x1b[<35;1;1M", "\x1b[A", "\r"]);
+    assert.equal(result.branch, undefined);
+  });
+
   test("an Escape key that ends a write makes the line uncertain", () => {
     const result = type([...chars("/branch"), "\x1b", "\r"]);
     assert.equal(result.branch, undefined);
