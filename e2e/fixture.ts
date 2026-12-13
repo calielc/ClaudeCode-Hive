@@ -57,6 +57,13 @@ export interface SessionSpec {
   note?: string;
   ageMs?: number;
   state?: "working" | "waiting";
+  /** The tokens of the reply. The card shows the context and the use of the last prompt from them. */
+  usage?: {
+    input: number;
+    cacheCreation: number;
+    cacheRead: number;
+    output: number;
+  };
 }
 
 export interface AgentSpec {
@@ -94,8 +101,17 @@ export function writeSession(fixture: Fixture, spec: SessionSpec): void {
     {
       type: "assistant",
       message: {
+        id: `msg_${spec.id}`,
         model: spec.model,
         content: [{ type: "text", text: spec.note ?? "Done." }],
+        ...(spec.usage && {
+          usage: {
+            input_tokens: spec.usage.input,
+            cache_creation_input_tokens: spec.usage.cacheCreation,
+            cache_read_input_tokens: spec.usage.cacheRead,
+            output_tokens: spec.usage.output,
+          },
+        }),
       },
     },
     { type: "last-prompt", lastPrompt: spec.prompt },
