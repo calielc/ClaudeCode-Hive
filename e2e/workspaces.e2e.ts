@@ -78,6 +78,13 @@ describe("workspaces", () => {
     });
     assert.equal(json(globalFile).lastWorkspace, other);
     assert.equal(await tab(page, "Fix login flow").count(), 0);
+    // The sessions of the workspace that was left have ended, so its lock is gone.
+    assert.equal(
+      existsSync(
+        join(workspaceFolder(hive.fixture, hive.fixture.home), "lock"),
+      ),
+      false,
+    );
 
     assert.equal(await switchTo(page, hive.fixture.home), true);
     await eventually(async () => {
