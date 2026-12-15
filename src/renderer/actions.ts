@@ -132,14 +132,15 @@ export function openSession(session: SessionInfo): void {
 export async function openReminderSession(
   reminder: Pick<Reminder, "id" | "folder" | "title">,
 ): Promise<void> {
-  const parkedIn = findParked(reminder.id);
-  if (!parkedIn && getState().tabs.some((tab) => tab.id === reminder.id)) {
+  if (getState().tabs.some((tab) => tab.id === reminder.id)) {
     activateTab(reminder.id);
     return;
   }
   // A session belongs to the workspace of its folder, so that workspace opens first.
-  const folder = parkedIn ?? reminder.folder;
-  if (folder !== activeFolder && !(await switchWorkspace(folder))) {
+  if (
+    reminder.folder !== activeFolder &&
+    !(await switchWorkspace(reminder.folder))
+  ) {
     return;
   }
   if (getState().tabs.some((tab) => tab.id === reminder.id)) {
@@ -426,62 +427,20 @@ function selectFolder(folder: string): void {
 /** The workspace whose tabs the page shows. */
 let activeFolder = getState().workspaceBlocked ? "" : getState().selectedFolder;
 
-interface Parked {
-  tabs: Tab[];
-  panes: PaneState;
-}
-
-/**
- * The tabs of the workspaces that the user left. Their processes keep running, and so do their terminals. The main
- * process keeps the lock of such a workspace until its last session ends.
- */
-const parked = new Map<string, Parked>();
-
-function findParked(id: string): string | undefined {
-  for (const [folder, workspace] of parked) {
-    if (workspace.tabs.some((tab) => tab.id === id)) {
-      return folder;
+/** Ends the process and the terminal of each tab, and closes the window of a tab that was undocked. */
+function endTabs(tabs: Tab[], detached: string[]): void {
+  for (const tab of tabs) {
+    if (detached.includes(tab.id)) {
+      hive().windows.dock(tab.id);
     }
+    hive().pty.kill(tab.id);
+    disposeEntry(tab.id);
   }
-  return undefined;
-}
-
-function saveParked(folder: string): void {
-  const workspace = parked.get(folder);
-  if (!workspace) {
-    return;
-  }
-  if (workspace.tabs.length === 0) {
-    parked.delete(folder);
-    hive().workspace.release(folder);
-    return;
-  }
-  hive().workspace.saveTabs(folder, {
-    tabs: workspace.tabs,
-    tabIds: workspace.panes.tabIds,
-    detached: workspace.panes.detached,
-    slots: workspace.panes.slots,
-    activePane: workspace.panes.activePane,
-    selectedTabId: workspace.panes.selectedTabId,
-  });
-}
-
-/** Ends a tab of a parked workspace, because its process ended or its window closed. */
-function dropParked(id: string): void {
-  const folder = findParked(id);
-  const workspace = folder === undefined ? undefined : parked.get(folder);
-  if (folder === undefined || !workspace) {
-    return;
-  }
-  workspace.tabs = workspace.tabs.filter((tab) => tab.id !== id);
-  workspace.panes = removeTab(workspace.panes, id);
-  disposeEntry(id);
-  saveParked(folder);
-  syncOpenTabs();
 }
 
 /**
- * Opens the workspace of a folder. The tabs of the workspace that the page showed stay alive in the background.
+ * Opens the workspace of a folder. The sessions of the workspace that the page showed end, and Hive gives back its
+ * lock. Hive saved their tabs first, so each session with a transcript resumes when the user opens that workspace again.
  * Gives false when another running Hive owns the target. The page then shows a notice.
  */
 export async function switchWorkspace(folder: string): Promise<boolean> {
@@ -504,27 +463,21 @@ export async function switchWorkspace(folder: string): Promise<boolean> {
     return true;
   }
   const leaving = getState();
-  if (activeFolder === "") {
-    // The page started blocked, so it has no workspace to leave.
-  } else if (leaving.tabs.length > 0) {
-    parked.set(activeFolder, { tabs: leaving.tabs, panes: paneState() });
-    saveParked(activeFolder);
-  } else {
+  if (activeFolder !== "") {
+    // The tabs of the old workspace are saved already. Its sessions end, so nothing keeps its lock.
+    endTabs(leaving.tabs, leaving.detached);
     hive().workspace.release(activeFolder);
   }
-  const back = parked.get(result.folder);
   const patch = workspacePatch(
     result.data.settings,
-    back ? undefined : result.data.tabs,
+    result.data.tabs,
     leaving.themeName,
   );
-  parked.delete(result.folder);
   activeFolder = result.folder;
   forgetSavedText();
   const theme = themeNamed(patch.themeName ?? leaving.themeName);
   setState({
     ...patch,
-    ...(back ? { tabs: back.tabs, ...back.panes } : {}),
     selectedFolder: result.folder,
     workspaceBlocked: null,
     sessions: [],
@@ -565,11 +518,7 @@ let scanning = false;
 let scanAgain = false;
 
 function openRefs(): OpenTabRef[] {
-  const all = [
-    ...getState().tabs,
-    ...[...parked.values()].flatMap((w) => w.tabs),
-  ];
-  return all.map((tab) => ({
+  return getState().tabs.map((tab) => ({
     id: tab.id,
     folder: tab.folder,
     title: tab.title,
@@ -676,42 +625,23 @@ export function startMainWindow(): void {
   onProcessExit((exit) => {
     // A process that ends by itself (/exit) closes its tab. One that fails right away keeps it, so the error stays readable.
     if (getEntry(exit.id) && (exit.exitCode === 0 || exit.ranMs >= 3000)) {
-      if (getState().tabs.some((tab) => tab.id === exit.id)) {
-        closeTab(exit.id);
-      } else {
-        dropParked(exit.id);
-      }
+      closeTab(exit.id);
     }
   });
   hive().pty.onBranch(openBranch);
   hive().windows.onDockedBack((id) => {
     if (getState().tabs.some((tab) => tab.id === id)) {
       applyPanes(dockBack(paneState(), id));
-      return;
-    }
-    const folder = findParked(id);
-    const workspace = folder === undefined ? undefined : parked.get(folder);
-    if (folder !== undefined && workspace) {
-      workspace.panes = dockBack(workspace.panes, id);
-      saveParked(folder);
     }
   });
   hive().windows.onClosed((id) => {
     if (getState().tabs.some((tab) => tab.id === id)) {
       closeTab(id, true);
-    } else if (findParked(id)) {
-      hive().pty.kill(id);
-      dropParked(id);
     }
   });
   hive().windows.onReveal((id) => {
     if (getState().tabs.some((tab) => tab.id === id)) {
       activateTab(id);
-      return;
-    }
-    const folder = findParked(id);
-    if (folder !== undefined) {
-      void switchWorkspace(folder).then((ok) => ok && activateTab(id));
     }
   });
   void hive()
