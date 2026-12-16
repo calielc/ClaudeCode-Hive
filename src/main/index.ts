@@ -35,6 +35,7 @@ import { listBackground, readBackgroundDetail } from "./background";
 import { isAppUrl, isOpenable } from "./external-url";
 import { resolveFolder } from "./folder-path";
 import { hooksStatus, installHooks } from "./hooks";
+import { liveSessionId } from "./live-session";
 import { hiveDirectory } from "./paths";
 import { checkPluginPaths } from "./plugin-dirs";
 import { PtyManager } from "./pty";
@@ -463,31 +464,35 @@ function appInit(request: {
 }
 
 function registerIpc(): void {
-  ipcMain.handle("agents:list", (_event, folder: string, sessionId: string) =>
-    listAgents(folder, sessionId),
+  ipcMain.handle(
+    "agents:list",
+    async (_event, folder: string, sessionId: string) =>
+      listAgents(folder, await liveSessionId(sessionId)),
   );
   ipcMain.handle(
     "agents:transcript",
-    (_event, folder: string, sessionId: string, agentId: string) =>
-      readAgentTranscript(folder, sessionId, agentId),
+    async (_event, folder: string, sessionId: string, agentId: string) =>
+      readAgentTranscript(folder, await liveSessionId(sessionId), agentId),
   );
-  ipcMain.handle("shells:list", (_event, folder: string, sessionId: string) =>
-    listShells(folder, sessionId),
+  ipcMain.handle(
+    "shells:list",
+    async (_event, folder: string, sessionId: string) =>
+      listShells(folder, await liveSessionId(sessionId)),
   );
   ipcMain.handle(
     "shells:output",
-    (_event, folder: string, sessionId: string, shellId: string) =>
-      readShellOutput(folder, sessionId, shellId),
+    async (_event, folder: string, sessionId: string, shellId: string) =>
+      readShellOutput(folder, await liveSessionId(sessionId), shellId),
   );
   ipcMain.handle(
     "background:list",
-    (_event, folder: string, sessionId: string) =>
-      listBackground(folder, sessionId),
+    async (_event, folder: string, sessionId: string) =>
+      listBackground(folder, await liveSessionId(sessionId)),
   );
   ipcMain.handle(
     "background:detail",
-    (_event, folder: string, sessionId: string, id: string) =>
-      readBackgroundDetail(folder, sessionId, id),
+    async (_event, folder: string, sessionId: string, id: string) =>
+      readBackgroundDetail(folder, await liveSessionId(sessionId), id),
   );
   ipcMain.on("badge:set", (_event, count: number, badge: string) => {
     if (
