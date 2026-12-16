@@ -161,6 +161,19 @@ function backgroundItem(task: BackgroundSummary): Item {
   };
 }
 
+/** The number in a note such as `3 events`, or null for any other note. The row shows it as a small badge, like the one of a model. */
+function eventCount(note: string): string | null {
+  return /^(\d+) events?$/.exec(note)?.[1] ?? null;
+}
+
+/** The model that a row shows. An agent has its own. A background task runs in the session, so it shows the model of the session. A shell has none. */
+function rowModel(item: Item, sessionModel?: string): string | undefined {
+  if (item.kind === "shell") {
+    return undefined;
+  }
+  return item.model ?? (item.kind === "agent" ? undefined : sessionModel);
+}
+
 /** The hover text of the Session row: the repository and the branch of the session, which the card does not show. */
 function mainTitle(details?: SessionDetails): string | undefined {
   const parts = [
@@ -241,10 +254,17 @@ export function AgentList({
               />
               <span className="agent-type">{agent.icon}</span>
               <span className="agent-name">{agent.description}</span>
-              {agent.note && <span className="agent-note">{agent.note}</span>}
-              {agent.model && (
+              {agent.note &&
+                (eventCount(agent.note) !== null ? (
+                  <span className="event-badge" title={agent.note}>
+                    {eventCount(agent.note)}
+                  </span>
+                ) : (
+                  <span className="agent-note">{agent.note}</span>
+                ))}
+              {rowModel(agent, details?.model) && (
                 <span className="agent-model">
-                  <ModelBadge model={agent.model} />
+                  <ModelBadge model={rowModel(agent, details?.model) ?? ""} />
                 </span>
               )}
               {!agent.running && agent.key !== selected && (

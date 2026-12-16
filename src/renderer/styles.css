@@ -1254,7 +1254,32 @@ button {
   font-weight: 350;
 }
 
-.agent-row.done:not(.active) .agent-note {
+/* The count of events of a monitor, in a small speech balloon. The tail sits at the bottom left. */
+.event-badge {
+  position: relative;
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.event-badge::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  bottom: -3px;
+  border-top: 4px solid rgba(255, 255, 255, 0.16);
+  border-right: 4px solid transparent;
+}
+
+.agent-row.done:not(.active) .agent-note,
+.agent-row.done:not(.active) .event-badge {
   opacity: 0.75;
 }
 

@@ -84,10 +84,9 @@ describe("the monitors and cron jobs of a session", () => {
       await monitor.locator(".agent-name").textContent(),
       "Grafana check timers",
     );
-    assert.equal(
-      await monitor.locator(".agent-note").textContent(),
-      "2 events",
-    );
+    const balloon = monitor.locator(".event-badge");
+    assert.equal(await balloon.textContent(), "2");
+    assert.equal(await balloon.getAttribute("title"), "2 events");
     assert.equal(await monitor.locator(".dot.working").count(), 1);
 
     const cron = agentRow("/nudge-mr-reviews");
@@ -154,9 +153,9 @@ describe("the monitors and cron jobs of a session", () => {
       assert.match((await detail.textContent()) ?? "", /Events: 3/);
       assert.equal(
         await agentRow("Grafana check timers")
-          .locator(".agent-note")
+          .locator(".event-badge")
           .textContent(),
-        "3 events",
+        "3",
       );
     });
     assert.match(
@@ -230,8 +229,8 @@ describe("the monitors and cron jobs of a session", () => {
       "monitor",
     );
     assert.equal(
-      await agentRow("Late watch").locator(".agent-note").textContent(),
-      "0 events",
+      await agentRow("Late watch").locator(".event-badge").textContent(),
+      "0",
     );
   });
 });
