@@ -152,6 +152,24 @@ export function addTab(state: PaneState, id: string): PaneState {
   return show(withTab, id, target);
 }
 
+/** Gives a tab another id and leaves it where it is: in the bar, in its pane and as the selected tab. */
+export function renameTab(
+  state: PaneState,
+  from: string,
+  to: string,
+): PaneState {
+  const swap = (id: string): string => (id === from ? to : id);
+  const swapNullable = (id: string | null): string | null =>
+    id === null ? null : swap(id);
+  return {
+    ...state,
+    tabIds: state.tabIds.map(swap),
+    detached: state.detached.map(swap),
+    slots: state.slots.map(swapNullable),
+    selectedTabId: swapNullable(state.selectedTabId),
+  };
+}
+
 export function removeTab(state: PaneState, id: string): PaneState {
   return normalize({
     ...state,

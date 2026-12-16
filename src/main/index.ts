@@ -278,6 +278,9 @@ const ptys = new PtyManager(
     broadcast("pty:exit", exit);
   },
   (branch) => broadcast("pty:branched", branch),
+  (move) => broadcast("pty:moved", move),
+  // A tab in its own window keeps its id. Its window is tied to it.
+  (id) => !undocked.has(id),
 );
 
 function reveal(id: string): void {

@@ -133,6 +133,16 @@ export interface PtyBranch {
   name: string;
 }
 
+/** Claude Code branched a running session in place. The tab keeps its process, which now has `id`. */
+export interface PtyMove {
+  /** The id that the tab had. */
+  tabId: string;
+  /** The id that the process has now: the branch. */
+  id: string;
+  /** The session that the branch was copied from. The page opens it again in a new tab. */
+  parentId: string;
+}
+
 export interface PtyAttachResult {
   /** What the terminal printed so far, so a new view can show the same screen. */
   buffer: string;
@@ -255,6 +265,8 @@ export interface HiveApi {
     /** Asks for a branch of a running session. Gives back false when it has no transcript yet, and nothing happens then. */
     branch(id: string, name?: string): Promise<boolean>;
     onBranch(listener: (branch: PtyBranch) => void): () => void;
+    /** Claude Code branched the session of a tab in place. */
+    onMoved(listener: (move: PtyMove) => void): () => void;
     onData(listener: (id: string, data: string) => void): () => void;
     onExit(listener: (exit: PtyExit) => void): () => void;
   };

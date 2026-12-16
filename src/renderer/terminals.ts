@@ -123,12 +123,12 @@ export function createEntry(
   });
   term.onData((data) => {
     if (entry.started) {
-      window.hive.pty.write(id, data);
+      window.hive.pty.write(entry.id, data);
     }
   });
   term.onResize(({ cols, rows }) => {
     if (entry.started) {
-      window.hive.pty.resize(id, cols, rows);
+      window.hive.pty.resize(entry.id, cols, rows);
     }
   });
   return entry;
@@ -278,6 +278,17 @@ async function start(entry: TerminalEntry): Promise<void> {
     window.hive.pty.resize(entry.id, Math.max(cols - 1, 2), rows);
     setTimeout(() => window.hive.pty.resize(entry.id, cols, rows), 60);
   }
+}
+
+/** Gives a terminal another session id, when Claude Code moved its process to a branch. Does nothing when `to` is taken. */
+export function renameEntry(from: string, to: string): void {
+  const entry = entries.get(from);
+  if (!entry || entries.has(to)) {
+    return;
+  }
+  entries.delete(from);
+  entry.id = to;
+  entries.set(to, entry);
 }
 
 export function disposeEntry(id: string): void {

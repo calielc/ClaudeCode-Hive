@@ -12,6 +12,7 @@ import {
   moveTabToEnd,
   type PaneState,
   removeTab,
+  renameTab,
   selectPane,
   setLayout,
   show,
@@ -252,4 +253,23 @@ test("the 3x3 and 4x4 layouts hold 9 and 16 panes and fill them in tab order", (
   const back = setLayout(selectPane(sixteen, 11), "grid");
   assert.equal(visible(back).length, 4);
   assert.equal(back.activePane, 0);
+});
+
+test("renameTab keeps a tab in its place under a new id", () => {
+  let state = initialPaneState("sideBySide");
+  state = addTab(state, "a");
+  state = addTab(state, "b");
+  state = activate(state, "a");
+  const next = renameTab(state, "a", "c");
+  assert.deepEqual(next.tabIds, ["c", "b"]);
+  assert.deepEqual(next.slots.slice(0, 2), ["c", "b"]);
+  assert.equal(next.selectedTabId, "c");
+});
+
+test("renameTab also renames an undocked tab", () => {
+  let state = withTabs("single", "a", "b");
+  state = detach(state, "b");
+  const next = renameTab(state, "b", "c");
+  assert.deepEqual(next.detached, ["c"]);
+  assert.deepEqual(next.tabIds, ["a", "c"]);
 });
