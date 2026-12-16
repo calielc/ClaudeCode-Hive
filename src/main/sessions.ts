@@ -10,6 +10,7 @@ import type {
   TokenUse,
 } from "@shared/types";
 import { SAFE_ID } from "./agents";
+import { liveSessionId } from "./live-session";
 import { hiveDirectory, projectDirectory, repoName, repoPath } from "./paths";
 
 const NEW_SESSION_TITLE = "New Session";
@@ -358,8 +359,10 @@ async function openSession(
   states: Map<string, SessionState>,
 ): Promise<SessionInfo> {
   const directory = projectDirectory(ref.folder);
-  const file = join(directory, `${ref.id}.jsonl`);
-  const state = states.get(ref.id) ?? "ready";
+  // The process of the tab may have moved to a newer session id, which has the transcript and the status.
+  const live = await liveSessionId(ref.id);
+  const file = join(directory, `${live}.jsonl`);
+  const state = states.get(live) ?? states.get(ref.id) ?? "ready";
   let modified: number;
   try {
     modified = (await stat(file)).mtimeMs;
@@ -376,8 +379,8 @@ async function openSession(
       },
     };
   }
-  const found = await details(file, ref.id, directory, modified);
-  const name = await title(file, ref.id, modified);
+  const found = await details(file, live, directory, modified);
+  const name = await title(file, live, modified);
   return {
     id: ref.id,
     title: name === NEW_SESSION_TITLE ? ref.title : name,
