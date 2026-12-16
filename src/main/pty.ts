@@ -8,10 +8,12 @@ import type {
   PtyAttachResult,
   PtyBranch,
   PtyExit,
+  PtyMove,
 } from "@shared/types";
 import * as nodePty from "node-pty";
 import { SAFE_ID } from "./agents";
 import { emptyLine, feed, type LineState } from "./branch-command";
+import { branchMove } from "./live-session";
 import { projectDirectory } from "./paths";
 import { existingPluginDirs, pluginFlags } from "./plugin-dirs";
 import { withoutSessionMarkers } from "./pty-env";
@@ -44,8 +46,12 @@ function ensureSpawnHelper(): void {
 
 const MAX_BUFFER = 2 * 1024 * 1024;
 const FLUSH_MS = 8;
+/** How often Hive asks whether Claude Code moved a process to a branch. */
+const WATCH_MS = 2000;
 
 interface Running {
+  /** The id that the tab has now. A branch in place changes it. */
+  id: string;
   process: nodePty.IPty;
   buffer: string;
   pending: string;
@@ -85,11 +91,18 @@ export function sessionCommand(
 /** Runs the Claude Code processes, one per session. A process lives until its tab closes, also while no window shows it. */
 export class PtyManager {
   private readonly running = new Map<string, Running>();
+  /** Old ids of renamed sessions, so input that was already on its way still reaches the process. */
+  private readonly renamed = new Map<string, string>();
+  private watcher: NodeJS.Timeout | undefined;
+  private checking = false;
 
   constructor(
     private readonly onData: (id: string, data: string) => void,
     private readonly onExit: (exit: PtyExit) => void,
     private readonly onBranch: (branch: PtyBranch) => void = () => undefined,
+    private readonly onMoved: (move: PtyMove) => void = () => undefined,
+    /** False for a tab that Hive must not rename, such as one in its own window. */
+    private readonly canMove: (id: string) => boolean = () => true,
   ) {}
 
   /** Starts the session when it does not run yet. Gives back what it printed so far. */
@@ -146,6 +159,7 @@ export class PtyManager {
       env,
     });
     const running: Running = {
+      id,
       process: child,
       buffer: "",
       pending: "",
@@ -155,27 +169,33 @@ export class PtyManager {
       line: emptyLine(),
     };
     this.running.set(id, running);
+    this.renamed.delete(id);
+    this.startWatching();
 
     child.onData((data) => {
       running.buffer = (running.buffer + data).slice(-MAX_BUFFER);
       running.pending += data;
       // The process can print many small chunks. Sending them in groups keeps the window smooth.
-      running.flushTimer ??= setTimeout(() => this.flush(id), FLUSH_MS);
+      running.flushTimer ??= setTimeout(() => this.flush(running.id), FLUSH_MS);
     });
     child.onExit(({ exitCode }) => {
       // A tab can close and open again before the old process ends. Then the id belongs to a new process, and the
       // late exit of the old one must not touch it.
-      const owner = this.running.get(id);
+      const owner = this.running.get(running.id);
       if (owner !== undefined && owner !== running) {
         return;
       }
       // node-pty calls this from native code. An exception that leaves it aborts the whole app.
       try {
-        this.flush(id);
+        this.flush(running.id);
       } finally {
-        this.running.delete(id);
+        this.running.delete(running.id);
         try {
-          this.onExit({ id, exitCode, ranMs: Date.now() - running.startedAt });
+          this.onExit({
+            id: running.id,
+            exitCode,
+            ranMs: Date.now() - running.startedAt,
+          });
         } catch {
           // The window is gone, so nobody needs the exit.
         }
@@ -202,7 +222,8 @@ export class PtyManager {
    * the branch in a new tab. If the keys leave doubt about the line, or the session has no transcript, Claude Code
    * gets the input as typed.
    */
-  write(id: string, data: string): void {
+  write(tabId: string, data: string): void {
+    const id = this.current(tabId);
     const running = this.running.get(id);
     if (!running) {
       return;
@@ -236,18 +257,78 @@ export class PtyManager {
   resize(id: string, cols: number, rows: number): void {
     if (cols > 0 && rows > 0) {
       try {
-        this.running.get(id)?.process.resize(cols, rows);
+        this.running.get(this.current(id))?.process.resize(cols, rows);
       } catch {
         // The process may have ended just now.
       }
     }
   }
 
-  kill(id: string): void {
+  kill(tabId: string): void {
+    const id = this.current(tabId);
     const running = this.running.get(id);
     if (running) {
       this.running.delete(id);
       running.process.kill();
+    }
+  }
+
+  /** The id that a session has now, when a branch in place renamed it. */
+  private current(id: string): string {
+    return this.running.has(id) ? id : (this.renamed.get(id) ?? id);
+  }
+
+  /** Gives a running session another id. Does nothing when `from` does not run or `to` is taken. */
+  rename(from: string, to: string): boolean {
+    const running = this.running.get(from);
+    if (!running || this.running.has(to)) {
+      return false;
+    }
+    this.running.delete(from);
+    running.id = to;
+    this.running.set(to, running);
+    this.renamed.set(from, to);
+    return true;
+  }
+
+  private startWatching(): void {
+    if (this.watcher) {
+      return;
+    }
+    this.watcher = setInterval(() => void this.checkMoves(), WATCH_MS);
+    this.watcher.unref();
+  }
+
+  /**
+   * Claude Code can branch a session in place, for example when the user picks `/branch` from the menu of commands. The
+   * process then writes to a new session id. Hive gives the tab that id, and the page opens the original again in a
+   * new tab, so both stay open.
+   */
+  private async checkMoves(): Promise<void> {
+    if (this.checking) {
+      return;
+    }
+    this.checking = true;
+    try {
+      for (const [id, running] of [...this.running]) {
+        if (!this.canMove(id)) {
+          continue;
+        }
+        const move = await branchMove(id, {
+          pid: running.process.pid,
+          openIds: new Set(this.running.keys()),
+          transcripts: projectDirectory(running.folder),
+        });
+        if (move && this.running.get(id) === running) {
+          if (this.rename(id, move.id)) {
+            this.onMoved({ tabId: id, ...move });
+          }
+        }
+      }
+    } catch {
+      // A file that changes while it is read gives a wrong answer once. The next check tries again.
+    } finally {
+      this.checking = false;
     }
   }
 
@@ -257,6 +338,10 @@ export class PtyManager {
   }
 
   killAll(): void {
+    if (this.watcher) {
+      clearInterval(this.watcher);
+      this.watcher = undefined;
+    }
     for (const id of [...this.running.keys()]) {
       this.kill(id);
     }

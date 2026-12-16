@@ -1,6 +1,7 @@
 import type {
   OpenTabRef,
   PtyBranch,
+  PtyMove,
   Reminder,
   SessionInfo,
 } from "@shared/types";
@@ -17,6 +18,7 @@ import {
   moveTabToEnd,
   type PaneState,
   removeTab,
+  renameTab,
   selectPane as selectPaneState,
   setLayout as setLayoutState,
   show,
@@ -37,6 +39,7 @@ import {
   focusEntry,
   getEntry,
   onProcessExit,
+  renameEntry,
 } from "./terminals";
 import { themeNamed } from "./themes";
 
@@ -223,6 +226,56 @@ export function openBranch(branch: PtyBranch): void {
     },
     branch.parentId,
   );
+}
+
+/**
+ * Claude Code branched the session of a tab in place, for example from its menu of commands. The process of the tab
+ * writes to the branch now, so the tab takes the id of the branch and stays where it is. The original opens again in
+ * a new tab, so both sessions stay open.
+ */
+export function followBranch(move: PtyMove): void {
+  const { tabs, openSessions } = getState();
+  const tab = tabs.find((item) => item.id === move.tabId);
+  // Another window can send the same event, and the tab can belong to another workspace.
+  if (!tab || tabs.some((item) => item.id === move.id)) {
+    return;
+  }
+  const originalTitle =
+    openSessions.find((session) => session.id === tab.id)?.title ?? tab.title;
+  const entry = getEntry(tab.id);
+  renameEntry(tab.id, move.id);
+  if (entry) {
+    entry.resume = true;
+  }
+  setState((current) => {
+    const { [tab.id]: view, ...views } = current.agentViews;
+    return {
+      tabs: current.tabs.map((item) =>
+        item.id === tab.id
+          ? {
+              ...item,
+              id: move.id,
+              title: branchTitle("", originalTitle),
+              resume: true,
+            }
+          : item,
+      ),
+      agentViews: view === undefined ? views : { ...views, [move.id]: view },
+    };
+  });
+  applyPanes(renameTab(paneState(), tab.id, move.id));
+  if (!getState().tabs.some((item) => item.id === move.parentId)) {
+    openTab({
+      id: move.parentId,
+      folder: tab.folder,
+      title: originalTitle,
+      resume: true,
+    });
+    // The new tab took a pane. The user was in the branch, so it keeps the focus.
+    applyPanes(activatePane(paneState(), move.id));
+  }
+  syncOpenTabs();
+  void refresh();
 }
 
 /** Branches an open session from the menu. Nothing happens for a session that has no transcript yet. */
@@ -629,6 +682,7 @@ export function startMainWindow(): void {
     }
   });
   hive().pty.onBranch(openBranch);
+  hive().pty.onMoved(followBranch);
   hive().windows.onDockedBack((id) => {
     if (getState().tabs.some((tab) => tab.id === id)) {
       applyPanes(dockBack(paneState(), id));
