@@ -86,6 +86,14 @@ test("the process of the tab matches by pid, also without former ids", async () 
   assert.equal(await liveSessionId(TAB, dir, process.pid), LIVE);
 });
 
+test("the process of the tab wins over a file that holds the tab id", async () => {
+  const dir = directory({
+    "1.json": { pid: process.pid, sessionId: LIVE },
+    "2.json": { pid: process.pid, sessionId: TAB },
+  });
+  assert.equal(await liveSessionId(TAB, dir, process.pid), LIVE);
+});
+
 test("forkParent reads the session that a transcript was copied from", async () => {
   const dir = transcripts({
     a: [JSON.stringify({ type: "user" }), forked(PARENT)],

@@ -48,6 +48,8 @@ const MAX_BUFFER = 2 * 1024 * 1024;
 const FLUSH_MS = 8;
 /** How often Hive asks whether Claude Code moved a process to a branch. */
 const WATCH_MS = 2000;
+/** How long input for the old id of a renamed session still reaches the process. */
+const ALIAS_MS = 2000;
 
 interface Running {
   /** The id that the tab has now. A branch in place changes it. */
@@ -91,7 +93,11 @@ export function sessionCommand(
 /** Runs the Claude Code processes, one per session. A process lives until its tab closes, also while no window shows it. */
 export class PtyManager {
   private readonly running = new Map<string, Running>();
-  /** Old ids of renamed sessions, so input that was already on its way still reaches the process. */
+  /**
+   * Old ids of renamed sessions, so input that was already on its way still reaches the process. Only `write` uses it,
+   * and an entry ends after a short time. Then the old id can belong to a tab that Hive opens again, and a close or a
+   * resize of that tab must never reach the branch.
+   */
   private readonly renamed = new Map<string, string>();
   private watcher: NodeJS.Timeout | undefined;
   private checking = false;
@@ -223,7 +229,9 @@ export class PtyManager {
    * gets the input as typed.
    */
   write(tabId: string, data: string): void {
-    const id = this.current(tabId);
+    const id = this.running.has(tabId)
+      ? tabId
+      : (this.renamed.get(tabId) ?? tabId);
     const running = this.running.get(id);
     if (!running) {
       return;
@@ -257,25 +265,19 @@ export class PtyManager {
   resize(id: string, cols: number, rows: number): void {
     if (cols > 0 && rows > 0) {
       try {
-        this.running.get(this.current(id))?.process.resize(cols, rows);
+        this.running.get(id)?.process.resize(cols, rows);
       } catch {
         // The process may have ended just now.
       }
     }
   }
 
-  kill(tabId: string): void {
-    const id = this.current(tabId);
+  kill(id: string): void {
     const running = this.running.get(id);
     if (running) {
       this.running.delete(id);
       running.process.kill();
     }
-  }
-
-  /** The id that a session has now, when a branch in place renamed it. */
-  private current(id: string): string {
-    return this.running.has(id) ? id : (this.renamed.get(id) ?? id);
   }
 
   /** Gives a running session another id. Does nothing when `from` does not run or `to` is taken. */
@@ -287,7 +289,19 @@ export class PtyManager {
     this.running.delete(from);
     running.id = to;
     this.running.set(to, running);
+    // An older alias that pointed at `from` follows the session to its new id.
+    for (const [old, target] of this.renamed) {
+      if (target === from) {
+        this.renamed.set(old, to);
+      }
+    }
     this.renamed.set(from, to);
+    const forget = setTimeout(() => {
+      if (this.renamed.get(from) === to) {
+        this.renamed.delete(from);
+      }
+    }, ALIAS_MS);
+    forget.unref();
     return true;
   }
 
@@ -319,7 +333,8 @@ export class PtyManager {
           openIds: new Set(this.running.keys()),
           transcripts: projectDirectory(running.folder),
         });
-        if (move && this.running.get(id) === running) {
+        // The tab can move to its own window while the check reads files.
+        if (move && this.running.get(id) === running && this.canMove(id)) {
           if (this.rename(id, move.id)) {
             this.onMoved({ tabId: id, ...move });
           }

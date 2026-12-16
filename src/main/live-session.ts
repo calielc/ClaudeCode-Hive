@@ -1,4 +1,4 @@
-import { open, readdir, readFile } from "node:fs/promises";
+import { open, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { SAFE_ID } from "./agents";
 import { claudeDirectory } from "./paths";
@@ -85,6 +85,11 @@ export async function liveSessionId(
 }
 
 const HEAD_BYTES = 64 * 1024;
+/**
+ * A branch is a new transcript, and the check runs every few seconds. A transcript that is older was not made by a
+ * branch just now. For example, the user can resume an old branch with /resume inside the tab.
+ */
+const FRESH_MS = 5 * 60 * 1000;
 
 /**
  * The session that a transcript was copied from, or undefined. Claude Code marks each copied entry of a branch with
@@ -149,7 +154,17 @@ export async function branchMove(
   if (live === tabId || options.openIds.has(live)) {
     return undefined;
   }
-  const parentId = await forkParent(join(options.transcripts, `${live}.jsonl`));
+  const file = join(options.transcripts, `${live}.jsonl`);
+  try {
+    // A file system that does not know the creation time gives 0. Then the check cannot judge the age.
+    const { birthtimeMs } = await stat(file);
+    if (birthtimeMs > 0 && Date.now() - birthtimeMs > FRESH_MS) {
+      return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  const parentId = await forkParent(file);
   if (!parentId || parentId === live) {
     return undefined;
   }
