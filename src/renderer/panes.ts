@@ -1,11 +1,6 @@
 /** The names single, sideBySide, stacked and grid stay as they are, because Hive saves them. */
 export type LayoutMode =
-  | "single"
-  | "sideBySide"
-  | "stacked"
-  | "grid"
-  | "grid3"
-  | "grid4";
+  "single" | "sideBySide" | "stacked" | "grid" | "grid3" | "grid4";
 
 export const CAPACITY: Record<LayoutMode, number> = {
   single: 1,
