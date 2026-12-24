@@ -53,7 +53,11 @@ type HiveSeam = { getState(): HiveState; terminalText(id: string): string };
 
 /** Starts the built app (`out/main/index.js`) against a fresh fixture. Run `npm run build` first. */
 export async function launchHive(
-  options: { fixture?: Fixture; env?: Record<string, string> } = {},
+  options: {
+    fixture?: Fixture;
+    env?: Record<string, string>;
+    args?: string[];
+  } = {},
 ): Promise<Hive> {
   const fixture = options.fixture ?? createFixture();
   const script = join(root, "e2e", "fake-claude.cjs").replace(/\\/g, "/");
@@ -75,6 +79,7 @@ export async function launchHive(
       `--user-data-dir=${fixture.userData}`,
       // The sandbox of Chromium needs a setting on some Linux runners.
       ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      ...(options.args ?? []),
     ],
     env: {
       ...(process.env as Record<string, string>),

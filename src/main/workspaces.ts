@@ -309,12 +309,31 @@ export function readGlobal(root = hiveDirectory()): GlobalSettings {
   };
 }
 
+/** How long a save of the shared settings waits for another Hive. */
+const GLOBAL_WAIT_MS = 500;
+
+/** Saves some settings of the whole app. All running Hives share the file, so the save reads it again under a lock. */
 export function saveGlobal(
   patch: Partial<GlobalSettings>,
   root = hiveDirectory(),
 ): GlobalSettings {
-  const current = readGlobal(root);
-  const next: GlobalSettings = {
+  let next = readGlobal(root);
+  const save = (): void => {
+    next = mergeGlobal(readGlobal(root), patch);
+    writeJson(globalFile(root), next);
+  };
+  if (!withLock(`${globalFile(root)}.lock`, save, GLOBAL_WAIT_MS)) {
+    // A lost setting of another Hive is better than a setting that the user cannot save.
+    save();
+  }
+  return next;
+}
+
+function mergeGlobal(
+  current: GlobalSettings,
+  patch: Partial<GlobalSettings>,
+): GlobalSettings {
+  return {
     lastWorkspace:
       typeof patch.lastWorkspace === "string"
         ? patch.lastWorkspace
@@ -328,8 +347,6 @@ export function saveGlobal(
         ? patch.dismissedUpdate
         : current.dismissedUpdate,
   };
-  writeJson(globalFile(root), next);
-  return next;
 }
 
 // MARK: Import of the former settings
@@ -407,14 +424,39 @@ export function processAlive(pid: number): boolean {
 const lockFile = (folder: string, root: string): string =>
   join(workspaceDirectory(folder, root), "lock");
 
-/** Takes the lock of a workspace. A lock of a Hive that no longer runs is taken over. */
-export function acquireLock(
-  folder: string,
-  root = hiveDirectory(),
+/** A lock file without a pid is one that another Hive writes at this moment, unless it is older than this. */
+const HALF_WRITTEN_MS = 2000;
+
+/**
+ * Removes the lock of a Hive that no longer runs. Another Hive can do the same at this moment and take the lock, so
+ * the file moves away first. If it turns out to be a new lock, it goes back.
+ */
+function removeStaleLock(
+  file: string,
+  pid: number,
+  stale: number | undefined,
+): void {
+  const aside = `${file}.${pid}.stale`;
+  try {
+    renameSync(file, aside);
+  } catch {
+    // The other Hive was first.
+    return;
+  }
+  const moved = readJson(aside);
+  if (isRecord(moved) && isNumber(moved.pid) && moved.pid !== stale) {
+    renameSync(aside, file);
+  } else {
+    rmSync(aside, { force: true });
+  }
+}
+
+/** Takes a lock file. A lock of a Hive that no longer runs is taken over. */
+export function takeLock(
+  file: string,
   pid = process.pid,
   alive: (pid: number) => boolean = processAlive,
 ): { ok: true } | { ok: false; pid: number } {
-  const file = lockFile(folder, root);
   mkdirSync(join(file, ".."), { recursive: true });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
@@ -434,9 +476,33 @@ export function acquireLock(
     if (ownerPid !== undefined && alive(ownerPid)) {
       return { ok: false, pid: ownerPid };
     }
-    rmSync(file, { force: true });
+    if (
+      ownerPid === undefined &&
+      Date.now() - changedAt(file) < HALF_WRITTEN_MS
+    ) {
+      return { ok: false, pid: 0 };
+    }
+    removeStaleLock(file, pid, ownerPid);
   }
   return { ok: false, pid: 0 };
+}
+
+/** Gives a lock file back. The lock of another process stays. */
+export function dropLock(file: string, pid = process.pid): void {
+  const owner = readJson(file);
+  if (isRecord(owner) && owner.pid === pid) {
+    rmSync(file, { force: true });
+  }
+}
+
+/** Takes the lock of a workspace. */
+export function acquireLock(
+  folder: string,
+  root = hiveDirectory(),
+  pid = process.pid,
+  alive: (pid: number) => boolean = processAlive,
+): { ok: true } | { ok: false; pid: number } {
+  return takeLock(lockFile(folder, root), pid, alive);
 }
 
 export function releaseLock(
@@ -444,10 +510,54 @@ export function releaseLock(
   root = hiveDirectory(),
   pid = process.pid,
 ): void {
-  const file = lockFile(folder, root);
-  const owner = readJson(file);
-  if (isRecord(owner) && owner.pid === pid) {
-    rmSync(file, { force: true });
+  dropLock(lockFile(folder, root), pid);
+}
+
+/** True when another Hive that still runs owns the workspace. */
+export function ownedByAnother(
+  folder: string,
+  root = hiveDirectory(),
+  pid = process.pid,
+  alive: (pid: number) => boolean = processAlive,
+): boolean {
+  const owner = readJson(lockFile(folder, root));
+  return (
+    isRecord(owner) &&
+    isNumber(owner.pid) &&
+    owner.pid !== pid &&
+    alive(owner.pid)
+  );
+}
+
+/**
+ * Runs a short action while this process holds a lock file, so two Hives never change one file at the same time. It
+ * tries again for `waitMs`. If the lock stays taken, it does not run the action and gives back false.
+ */
+export function withLock(
+  file: string,
+  action: () => void,
+  waitMs = 0,
+): boolean {
+  const end = Date.now() + waitMs;
+  for (;;) {
+    let taken = false;
+    try {
+      taken = takeLock(file).ok;
+    } catch {
+      // Windows refuses a file that another process deletes at this moment. The next try gets it.
+    }
+    if (taken) {
+      try {
+        action();
+      } finally {
+        dropLock(file);
+      }
+      return true;
+    }
+    if (Date.now() >= end) {
+      return false;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
   }
 }
 
