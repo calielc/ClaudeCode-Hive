@@ -466,6 +466,11 @@ function enterWorkspace(folder: string) {
     updateMainTitles();
     void refreshWorkspaceMenu();
     broadcast("workspace:settings", result.data.settings);
+  } else if (heldWorkspaces().length === 0) {
+    // A new window whose workspace is taken shows the notice, and its title names that workspace.
+    activeWorkspace = result.folder;
+    updateMainTitles();
+    void refreshWorkspaceMenu();
   }
   return result;
 }
@@ -490,6 +495,18 @@ function appInit(request: {
   const folder = startFolder ?? (global.lastWorkspace || homedir());
   const open = enterWorkspace(folder);
   return { global: readGlobal(), open };
+}
+
+/** The page does not wait for a change of the reminders, so a failure shows here. */
+function changeReminders(change: () => void): void {
+  try {
+    change();
+  } catch (error) {
+    dialog.showErrorBox(
+      "Hive cannot save the reminder",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
 }
 
 function registerIpc(): void {
@@ -682,11 +699,11 @@ function registerIpc(): void {
     if (!isReminderInput(reminder)) {
       throw new Error("The reminder has the wrong shape.");
     }
-    reminders.set(reminder);
+    changeReminders(() => reminders.set(reminder));
   });
   ipcMain.handle("reminders:remove", (_event, id: unknown) => {
     if (typeof id === "string") {
-      reminders.remove(id);
+      changeReminders(() => reminders.remove(id));
     }
   });
   ipcMain.on("tabs:setOpen", (_event, tabs: OpenTabRef[]) => {
@@ -886,7 +903,8 @@ async function refreshWorkspaceMenu(): Promise<void> {
 /** Starts another Hive, as its own process, on the workspace of a folder. It keeps running when this Hive quits. */
 function openInNewWindow(folder: string): void {
   const child = spawn(
-    process.execPath,
+    // An AppImage runs from a mount that goes away with this Hive, so the new one starts from the file itself.
+    process.env.APPIMAGE ?? process.execPath,
     instanceArguments(folder, {
       appPath: app.isPackaged ? undefined : join(__dirname, "../.."),
       noSandbox: app.commandLine.hasSwitch("no-sandbox"),

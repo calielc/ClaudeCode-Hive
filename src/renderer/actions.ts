@@ -134,21 +134,21 @@ export function openSession(session: SessionInfo): void {
 /** Opens the session of a reminder. A session that is open comes forward, and a closed one resumes in its own folder. */
 export async function openReminderSession(
   reminder: Pick<Reminder, "id" | "folder" | "title">,
-): Promise<void> {
+): Promise<boolean> {
   if (getState().tabs.some((tab) => tab.id === reminder.id)) {
     activateTab(reminder.id);
-    return;
+    return true;
   }
   // A session belongs to the workspace of its folder, so that workspace opens first.
   if (
     reminder.folder !== activeFolder &&
     !(await switchWorkspace(reminder.folder))
   ) {
-    return;
+    return false;
   }
   if (getState().tabs.some((tab) => tab.id === reminder.id)) {
     activateTab(reminder.id);
-    return;
+    return true;
   }
   openTab({
     id: reminder.id,
@@ -156,12 +156,19 @@ export async function openReminderSession(
     title: reminder.title,
     resume: true,
   });
+  return true;
 }
 
-/** A click on a reminder that fired: opens its session and drops the reminder. */
-export function openReminder(reminder: Reminder): void {
-  void openReminderSession(reminder);
-  void hive().reminders.remove(reminder.id);
+/**
+ * A click on a reminder that fired: opens its session and drops the reminder. If another Hive owns the workspace, the
+ * session does not open and the reminder stays.
+ */
+export async function openReminder(
+  reminder: Pick<Reminder, "id" | "folder" | "title">,
+): Promise<void> {
+  if (await openReminderSession(reminder)) {
+    removeReminder(reminder.id);
+  }
 }
 
 /** Sets a reminder for a session that is open or closed. Its folder and name come from the tab or the list. */
@@ -707,8 +714,7 @@ export function startMainWindow(): void {
     .then((reminders) => setState({ reminders }));
   hive().reminders.onChange((reminders) => setState({ reminders }));
   hive().reminders.onOpen((reminder) => {
-    void openReminderSession(reminder);
-    removeReminder(reminder.id);
+    void openReminder(reminder);
   });
   void refresh();
   void refreshUsage();

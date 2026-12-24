@@ -18,6 +18,7 @@ import {
   listWorkspaces,
   normalizeFolder,
   openWorkspace,
+  ownedByAnother,
   readGlobal,
   readWorkspacePlugins,
   readWorkspaceSettings,
@@ -256,6 +257,46 @@ test("a lock of a Hive that no longer runs is taken over", () => {
   );
 });
 
+test("a lock without a pid is held while it is new, and taken over when it is old", () => {
+  const root = setup();
+  const file = join(workspaceDirectory(ONE, root), "lock");
+  mkdirSync(workspaceDirectory(ONE, root), { recursive: true });
+  writeFileSync(file, "");
+  assert.deepEqual(acquireLock(ONE, root, 111), { ok: false, pid: 0 });
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(file, old, old);
+  assert.deepEqual(acquireLock(ONE, root, 111), { ok: true });
+});
+
+test("a lock that another Hive took over at the same moment stays with that Hive", () => {
+  const root = setup();
+  const file = join(workspaceDirectory(ONE, root), "lock");
+  acquireLock(ONE, root, 111, () => true);
+  // Hive 333 replaces the dead lock while Hive 222 checks it.
+  const alive = (pid: number): boolean => {
+    if (pid === 111) {
+      writeFileSync(file, JSON.stringify({ pid: 333 }));
+      return false;
+    }
+    return true;
+  };
+  assert.deepEqual(acquireLock(ONE, root, 222, alive), { ok: false, pid: 333 });
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).pid, 333);
+});
+
+test("a workspace belongs to another Hive only while that Hive runs", () => {
+  const root = setup();
+  const yes = (): boolean => true;
+  assert.equal(ownedByAnother(ONE, root, 111, yes), false);
+  acquireLock(ONE, root, 111, yes);
+  assert.equal(ownedByAnother(ONE, root, 111, yes), false);
+  assert.equal(ownedByAnother(ONE, root, 222, yes), true);
+  assert.equal(
+    ownedByAnother(ONE, root, 222, () => false),
+    false,
+  );
+});
+
 test("opening a workspace takes its lock, and giving it back frees it", () => {
   const root = setup();
   const opened = openWorkspace(ONE, none, root);
@@ -337,6 +378,7 @@ test("a lock file that is empty, broken or has no pid is taken over", () => {
     const file = join(workspaceDirectory(ONE, root), "lock");
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(file, content);
+    utimesSync(join(workspaceDirectory(ONE, root), "lock"), 1000, 1000);
 
     // Act
     const result = acquireLock(ONE, root, 222, () => true);

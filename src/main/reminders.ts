@@ -71,7 +71,10 @@ export function withoutReminder(list: Reminder[], id: string): Reminder[] {
   return list.filter((item) => item.id !== id);
 }
 
-/** Marks every reminder that is due and has not fired yet, but not those that `skip` names. Gives back the new list and the reminders that just fired. */
+/**
+ * Marks every reminder that is due and has not fired yet, but not those that `skip` names. Gives back the new list and
+ * the reminders that just fired.
+ */
 export function fireDue(
   list: Reminder[],
   now: number,
@@ -87,6 +90,24 @@ export function fireDue(
     return item;
   });
   return { list: next, fired };
+}
+
+/** The reminders before a change. A file that exists and cannot be read stops the change, so nothing is overwritten. */
+function readForChange(file: string): Reminder[] {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return [];
+    }
+    throw error;
+  }
+  try {
+    return parseReminders(JSON.parse(text));
+  } catch {
+    return [];
+  }
 }
 
 export function readReminders(file = remindersFile()): Reminder[] {
@@ -156,15 +177,19 @@ export class ReminderStore {
 
   tick(now = Date.now()): void {
     let fired: Reminder[] = [];
-    // When another Hive holds the lock, the next tick looks again.
-    withLock(`${this.file}.lock`, () => {
-      const due = fireDue(readReminders(this.file), now, this.foreign);
-      if (due.fired.length > 0) {
-        writeReminders(due.list, this.file);
-      }
-      this.list = due.list;
-      fired = due.fired;
-    });
+    try {
+      // If another Hive holds the lock, the next tick looks again.
+      withLock(`${this.file}.lock`, () => {
+        const due = fireDue(readForChange(this.file), now, this.foreign);
+        if (due.fired.length > 0) {
+          writeReminders(due.list, this.file);
+        }
+        this.list = due.list;
+        fired = due.fired;
+      });
+    } catch {
+      // Windows refuses a file that another program reads at this moment. The next tick tries again.
+    }
     this.publish();
     if (fired.length > 0) {
       this.onFire(fired);
@@ -175,7 +200,7 @@ export class ReminderStore {
     const done = withLock(
       `${this.file}.lock`,
       () => {
-        this.list = edit(readReminders(this.file));
+        this.list = edit(readForChange(this.file));
         writeReminders(this.list, this.file);
       },
       LOCK_WAIT_MS,

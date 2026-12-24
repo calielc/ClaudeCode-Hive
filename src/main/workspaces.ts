@@ -309,12 +309,31 @@ export function readGlobal(root = hiveDirectory()): GlobalSettings {
   };
 }
 
+/** How long a save of the shared settings waits for another Hive. */
+const GLOBAL_WAIT_MS = 500;
+
+/** Saves some settings of the whole app. All running Hives share the file, so the save reads it again under a lock. */
 export function saveGlobal(
   patch: Partial<GlobalSettings>,
   root = hiveDirectory(),
 ): GlobalSettings {
-  const current = readGlobal(root);
-  const next: GlobalSettings = {
+  let next = readGlobal(root);
+  const save = (): void => {
+    next = mergeGlobal(readGlobal(root), patch);
+    writeJson(globalFile(root), next);
+  };
+  if (!withLock(`${globalFile(root)}.lock`, save, GLOBAL_WAIT_MS)) {
+    // A lost setting of another Hive is better than a setting that the user cannot save.
+    save();
+  }
+  return next;
+}
+
+function mergeGlobal(
+  current: GlobalSettings,
+  patch: Partial<GlobalSettings>,
+): GlobalSettings {
+  return {
     lastWorkspace:
       typeof patch.lastWorkspace === "string"
         ? patch.lastWorkspace
@@ -328,8 +347,6 @@ export function saveGlobal(
         ? patch.dismissedUpdate
         : current.dismissedUpdate,
   };
-  writeJson(globalFile(root), next);
-  return next;
 }
 
 // MARK: Import of the former settings
@@ -407,6 +424,33 @@ export function processAlive(pid: number): boolean {
 const lockFile = (folder: string, root: string): string =>
   join(workspaceDirectory(folder, root), "lock");
 
+/** A lock file without a pid is one that another Hive writes at this moment, unless it is older than this. */
+const HALF_WRITTEN_MS = 2000;
+
+/**
+ * Removes the lock of a Hive that no longer runs. Another Hive can do the same at this moment and take the lock, so
+ * the file moves away first. If it turns out to be a new lock, it goes back.
+ */
+function removeStaleLock(
+  file: string,
+  pid: number,
+  stale: number | undefined,
+): void {
+  const aside = `${file}.${pid}.stale`;
+  try {
+    renameSync(file, aside);
+  } catch {
+    // The other Hive was first.
+    return;
+  }
+  const moved = readJson(aside);
+  if (isRecord(moved) && isNumber(moved.pid) && moved.pid !== stale) {
+    renameSync(aside, file);
+  } else {
+    rmSync(aside, { force: true });
+  }
+}
+
 /** Takes a lock file. A lock of a Hive that no longer runs is taken over. */
 export function takeLock(
   file: string,
@@ -432,7 +476,13 @@ export function takeLock(
     if (ownerPid !== undefined && alive(ownerPid)) {
       return { ok: false, pid: ownerPid };
     }
-    rmSync(file, { force: true });
+    if (
+      ownerPid === undefined &&
+      Date.now() - changedAt(file) < HALF_WRITTEN_MS
+    ) {
+      return { ok: false, pid: 0 };
+    }
+    removeStaleLock(file, pid, ownerPid);
   }
   return { ok: false, pid: 0 };
 }
@@ -481,7 +531,7 @@ export function ownedByAnother(
 
 /**
  * Runs a short action while this process holds a lock file, so two Hives never change one file at the same time. It
- * tries again for `waitMs`. It gives back false, and does not run the action, when the lock stays taken.
+ * tries again for `waitMs`. If the lock stays taken, it does not run the action and gives back false.
  */
 export function withLock(
   file: string,

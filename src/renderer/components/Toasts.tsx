@@ -26,7 +26,7 @@ export function Toasts() {
             <button
               type="button"
               className="modal-button primary"
-              onClick={() => openReminder(reminder)}
+              onClick={() => void openReminder(reminder)}
             >
               Open
             </button>

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -213,6 +213,32 @@ test("a reminder of a workspace that another Hive owns fires and shows only ther
   assert.deepEqual(fires, ["owner"]);
   assert.equal(owner.all().length, 1);
   assert.deepEqual(other.all(), []);
+});
+
+test("a tick does nothing while another process holds the lock, and the next one fires", () => {
+  const file = join(
+    mkdtempSync(join(tmpdir(), "hive-reminders-")),
+    "reminders.json",
+  );
+  const fires: string[] = [];
+  const store = new ReminderStore(
+    (fired) => fires.push(...fired.map((item) => item.id)),
+    () => undefined,
+    60_000,
+    file,
+  );
+  const at = Date.now() + 60_000;
+  store.set({ ...base, at });
+  const before = readFileSync(file, "utf8");
+  // The parent of the test run is a live process that is not this one.
+  writeFileSync(`${file}.lock`, JSON.stringify({ pid: process.ppid }));
+  store.tick(at + 1);
+  assert.deepEqual(fires, []);
+  assert.equal(readFileSync(file, "utf8"), before);
+
+  rmSync(`${file}.lock`);
+  store.tick(at + 2);
+  assert.deepEqual(fires, ["a"]);
 });
 
 test("a change fails with a message while another process holds the lock", () => {

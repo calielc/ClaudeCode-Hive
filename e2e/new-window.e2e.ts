@@ -88,6 +88,17 @@ describe("a new window", () => {
   });
 
   test("a reload stays in the workspace, also when the other Hive changed the last one", async () => {
+    const settings = join(
+      hive.fixture.home,
+      ".claude-sessions",
+      "settings.json",
+    );
+    await eventually(() =>
+      assert.equal(
+        JSON.parse(readFileSync(settings, "utf8")).lastWorkspace,
+        other,
+      ),
+    );
     await hive.page.reload();
     await hive.page.locator(".sidebar").waitFor();
     const state = await hive.state();
@@ -149,5 +160,59 @@ describe("a start with a folder", () => {
         );
       });
     }
+  });
+});
+
+describe("a start with a folder that another Hive owns", () => {
+  let hive: Hive;
+  let folder: string;
+
+  before(async () => {
+    const fixture = createFixture();
+    folder = join(fixture.home, "taken");
+    mkdirSync(folder);
+    const directory = workspaceFolder(fixture, folder);
+    mkdirSync(directory, { recursive: true });
+    // The test run is a live process, so its number stands for another Hive.
+    writeFileSync(
+      join(directory, "lock"),
+      JSON.stringify({ pid: process.pid }),
+    );
+    hive = await launchHive({ fixture, args: [`--workspace=${folder}`] });
+  });
+  after(async () => {
+    await hive.close();
+  });
+
+  test("shows the notice, and the title names that folder", async () => {
+    await hive.page.getByRole("alertdialog").waitFor();
+    const title = await hive.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.getTitle(),
+    );
+    assert.equal(title, `Hive: ${folder}`);
+  });
+
+  test("a reminder of that workspace stays when its session cannot open", async () => {
+    const { page } = hive;
+    const reminder = { id: "r-1", folder, title: "Later" };
+    await page.evaluate(
+      (item) =>
+        window.hive.reminders.set({ ...item, at: Date.now() + 3_600_000 }),
+      reminder,
+    );
+    await page.evaluate(
+      (item) =>
+        (
+          window as unknown as {
+            __hive: { openReminder(value: typeof item): Promise<void> };
+          }
+        ).__hive.openReminder(item),
+      reminder,
+    );
+    const left = await page.evaluate(() => window.hive.reminders.list());
+    assert.deepEqual(
+      left.map((item) => item.id),
+      ["r-1"],
+    );
   });
 });
