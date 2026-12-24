@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -35,6 +35,12 @@ import { listBackground, readBackgroundDetail } from "./background";
 import { isAppUrl, isOpenable } from "./external-url";
 import { resolveFolder } from "./folder-path";
 import { hooksStatus, installHooks } from "./hooks";
+import {
+  claimProfile,
+  instanceArguments,
+  workspaceArgument,
+  workspaceLabel,
+} from "./instance";
 import { liveSessionId } from "./live-session";
 import { hiveDirectory } from "./paths";
 import { checkPluginPaths } from "./plugin-dirs";
@@ -56,12 +62,14 @@ import {
 import { RELEASES_URL, UpdateChecker } from "./update-check";
 import { closedWindowAction } from "./window-close";
 import {
+  dropLock,
   ensureWorkspacePluginFile,
   heldWorkspaces,
   importLegacy,
   listWorkspaces,
   normalizeFolder,
   openWorkspace,
+  ownedByAnother,
   readGlobal,
   readWorkspacePlugins,
   readWorkspaceSettings,
@@ -84,6 +92,11 @@ let quitting = false;
 let openTabs: OpenTabRef[] = [];
 /** The workspace that the main window shows. An undocked window follows its settings. */
 let activeWorkspace = homedir();
+/**
+ * The folder that a page opens at its start: first the one of the `--workspace` argument, then the one that is open.
+ * A reload must not read the last workspace, because another running Hive can have changed it.
+ */
+let startFolder = workspaceArgument(process.argv, homedir());
 
 function iconPath(): string {
   return join(__dirname, "../../build/icon.png");
@@ -212,6 +225,7 @@ function updateMainTitles(): void {
       window.setTitle(title);
     }
   }
+  updateTrayTooltip();
 }
 
 function createMainWindow(): BrowserWindow {
@@ -369,6 +383,8 @@ const reminders = new ReminderStore(
   },
   (list) => broadcast("reminders:changed", list),
   Number(process.env.HIVE_REMINDER_TICK_MS) || 15_000,
+  undefined,
+  (reminder) => ownedByAnother(reminder.folder),
 );
 
 const monitor = new StatusMonitor((id, previous, next) => {
@@ -386,13 +402,20 @@ const monitor = new StatusMonitor((id, previous, next) => {
 });
 
 let tray: Tray | undefined;
+let waitingCount = 0;
+
+/** Each running Hive has its own tray icon, so the tooltip names the workspace. */
+function updateTrayTooltip(): void {
+  const waiting = waitingCount > 0 ? `\n${waitingCount} waiting for you` : "";
+  tray?.setToolTip(`${mainTitle()}${waiting}`);
+}
 
 /** The tray icon opens Hive. Its tooltip, the taskbar badge and the dock badge show how many sessions wait for you. */
 function createTray(): void {
   tray = new Tray(
     nativeImage.createFromPath(iconPath()).resize({ width: 16, height: 16 }),
   );
-  tray.setToolTip("Hive");
+  updateTrayTooltip();
   const showHive = (): void => {
     const window = [...mainWindows][0] ?? createMainWindow();
     window.show();
@@ -408,7 +431,8 @@ function createTray(): void {
 }
 
 function showWaiting(count: number, badge: string): void {
-  tray?.setToolTip(count > 0 ? `Hive: ${count} waiting for you` : "Hive");
+  waitingCount = count;
+  updateTrayTooltip();
   if (process.platform === "win32") {
     const image =
       count > 0 && badge ? nativeImage.createFromDataURL(badge) : null;
@@ -437,8 +461,10 @@ function enterWorkspace(folder: string) {
   const result = openWorkspace(folder, restoreContext());
   if (result.ok) {
     activeWorkspace = result.folder;
+    startFolder = result.folder;
     saveGlobal({ lastWorkspace: result.folder });
     updateMainTitles();
+    void refreshWorkspaceMenu();
     broadcast("workspace:settings", result.data.settings);
   }
   return result;
@@ -461,7 +487,7 @@ function appInit(request: {
   }
   importLegacy(request?.legacy ?? null);
   const global = readGlobal();
-  const folder = global.lastWorkspace || homedir();
+  const folder = startFolder ?? (global.lastWorkspace || homedir());
   const open = enterWorkspace(folder);
   return { global: readGlobal(), open };
 }
@@ -783,6 +809,14 @@ function screenshotMode(window: BrowserWindow): void {
 }
 
 app.setName("Hive");
+// A test run gives its own folder for the browser data. Every other Hive takes a free one, before the app is ready.
+const profile = app.commandLine.hasSwitch("user-data-dir")
+  ? undefined
+  : claimProfile(startFolder === null);
+if (profile?.directory) {
+  mkdirSync(profile.directory, { recursive: true });
+  app.setPath("userData", profile.directory);
+}
 // Windows names the source of a toast after the app user model id. Without it, the toast says "Electron".
 // A packaged app uses its appId, which the installer shortcut carries. The dev app uses the plain name.
 if (process.platform === "win32") {
@@ -828,7 +862,53 @@ const LAYOUT_ITEMS = [
 ] as const;
 
 /** What the page last sent. The menu is built again after each change. */
-const menuState = { themes: [] as string[], theme: "", layout: "single" };
+const menuState = {
+  themes: [] as string[],
+  theme: "",
+  layout: "single",
+  workspaces: [] as string[],
+};
+
+/** Reads the visited workspaces again for the "Open Workspace in New Window" menu. Another Hive can have added one. */
+async function refreshWorkspaceMenu(): Promise<void> {
+  const folders = (await listWorkspaces())
+    .map((item) => item.folder)
+    .filter(
+      (folder) =>
+        workspaceDirectory(folder) !== workspaceDirectory(activeWorkspace),
+    );
+  if (folders.join("\n") !== menuState.workspaces.join("\n")) {
+    menuState.workspaces = folders;
+    buildMenu();
+  }
+}
+
+/** Starts another Hive, as its own process, on the workspace of a folder. It keeps running when this Hive quits. */
+function openInNewWindow(folder: string): void {
+  const child = spawn(
+    process.execPath,
+    instanceArguments(folder, {
+      appPath: app.isPackaged ? undefined : join(__dirname, "../.."),
+      noSandbox: app.commandLine.hasSwitch("no-sandbox"),
+    }),
+    { detached: true, stdio: "ignore" },
+  );
+  child.on("error", (error) =>
+    dialog.showErrorBox("Hive cannot open a new window", error.message),
+  );
+  child.unref();
+}
+
+async function pickFolderForNewWindow(): Promise<void> {
+  const result = await dialog.showOpenDialog({
+    properties: ["openDirectory", "createDirectory"],
+    defaultPath: activeWorkspace,
+  });
+  const folder = result.filePaths[0];
+  if (!result.canceled && folder !== undefined) {
+    openInNewWindow(folder);
+  }
+}
 
 function buildMenu(): void {
   const { themes: themeNames, theme: currentTheme } = menuState;
@@ -838,6 +918,21 @@ function buildMenu(): void {
       {
         label: "File",
         submenu: [
+          {
+            label: "Open Workspace in New Window",
+            submenu: [
+              ...menuState.workspaces.map((folder) => ({
+                label: workspaceLabel(folder, homedir()),
+                click: () => openInNewWindow(folder),
+              })),
+              { type: "separator" as const },
+              {
+                label: "Select a new folder…",
+                click: () => void pickFolderForNewWindow(),
+              },
+            ],
+          },
+          { type: "separator" },
           {
             label: "New Session",
             // The page handles the key itself, so the menu only shows it.
@@ -937,6 +1032,8 @@ void app.whenReady().then(() => {
   reminders.start();
   startUpdateChecks();
 
+  // The user comes back from another Hive, which can have opened a new workspace.
+  app.on("browser-window-focus", () => void refreshWorkspaceMenu());
   app.on("activate", () => {
     if (mainWindows.size === 0) {
       createMainWindow();
@@ -958,4 +1055,7 @@ app.on("before-quit", () => {
   ptys.killAll();
   forgetOwnTemporary();
   releaseAll();
+  if (profile) {
+    dropLock(profile.lock);
+  }
 });

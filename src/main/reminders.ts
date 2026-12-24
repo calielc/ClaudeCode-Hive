@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Reminder } from "@shared/types";
 import { hiveDirectory } from "./paths";
-import { writeJson } from "./workspaces";
+import { withLock, writeJson } from "./workspaces";
 
 /** The file that keeps the reminders, so they survive a restart of Hive. */
 export function remindersFile(): string {
@@ -71,14 +71,15 @@ export function withoutReminder(list: Reminder[], id: string): Reminder[] {
   return list.filter((item) => item.id !== id);
 }
 
-/** Marks every reminder that is due and has not fired yet. Gives back the new list and the reminders that just fired. */
+/** Marks every reminder that is due and has not fired yet, but not those that `skip` names. Gives back the new list and the reminders that just fired. */
 export function fireDue(
   list: Reminder[],
   now: number,
+  skip: (reminder: Reminder) => boolean = () => false,
 ): { list: Reminder[]; fired: Reminder[] } {
   const fired: Reminder[] = [];
   const next = list.map((item) => {
-    if (item.firedAt === undefined && item.at <= now) {
+    if (item.firedAt === undefined && item.at <= now && !skip(item)) {
       const done = { ...item, firedAt: now };
       fired.push(done);
       return done;
@@ -100,12 +101,20 @@ export function writeReminders(list: Reminder[], file = remindersFile()): void {
   writeJson(file, list);
 }
 
+/** How long a change waits for another Hive that writes the file. */
+const LOCK_WAIT_MS = 1000;
+
 /**
  * The reminders of the user. A timer looks for due reminders, and it also finds the ones that came due while Hive was
  * closed or the computer slept. `onFire` gets the reminders that just fired. `onChange` gets the new list.
+ *
+ * All running Hives share the file. Each change reads it first, under a lock, so no Hive overwrites the reminder of
+ * another and a reminder fires once. `foreign` tells that another running Hive owns the workspace of a reminder. That
+ * Hive fires it and shows its toast, and this one does not.
  */
 export class ReminderStore {
   private list: Reminder[];
+  private shown: string;
   private timer: NodeJS.Timeout | undefined;
 
   constructor(
@@ -113,8 +122,10 @@ export class ReminderStore {
     private readonly onChange: (list: Reminder[]) => void,
     private readonly tickMs = 15_000,
     private readonly file = remindersFile(),
+    private readonly foreign: (reminder: Reminder) => boolean = () => false,
   ) {
     this.list = readReminders(file);
+    this.shown = JSON.stringify(this.all());
   }
 
   start(): void {
@@ -127,31 +138,61 @@ export class ReminderStore {
     this.timer = undefined;
   }
 
+  /** The reminders for the page. One that fired in another Hive has its toast there. */
   all(): Reminder[] {
-    return this.list;
+    return this.list.filter(
+      (item) => item.firedAt === undefined || !this.foreign(item),
+    );
   }
 
   set(reminder: Omit<Reminder, "firedAt">): void {
-    this.replace(withReminder(this.list, reminder));
+    this.change((list) => withReminder(list, reminder));
     this.tick();
   }
 
   remove(id: string): void {
-    this.replace(withoutReminder(this.list, id));
+    this.change((list) => withoutReminder(list, id));
   }
 
   tick(now = Date.now()): void {
-    const { list, fired } = fireDue(this.list, now);
-    if (fired.length === 0) {
-      return;
+    let fired: Reminder[] = [];
+    // When another Hive holds the lock, the next tick looks again.
+    withLock(`${this.file}.lock`, () => {
+      const due = fireDue(readReminders(this.file), now, this.foreign);
+      if (due.fired.length > 0) {
+        writeReminders(due.list, this.file);
+      }
+      this.list = due.list;
+      fired = due.fired;
+    });
+    this.publish();
+    if (fired.length > 0) {
+      this.onFire(fired);
     }
-    this.replace(list);
-    this.onFire(fired);
   }
 
-  private replace(list: Reminder[]): void {
-    this.list = list;
-    writeReminders(list, this.file);
-    this.onChange(list);
+  private change(edit: (list: Reminder[]) => Reminder[]): void {
+    const done = withLock(
+      `${this.file}.lock`,
+      () => {
+        this.list = edit(readReminders(this.file));
+        writeReminders(this.list, this.file);
+      },
+      LOCK_WAIT_MS,
+    );
+    if (!done) {
+      throw new Error("Another Hive is using the reminders. Try again.");
+    }
+    this.publish();
+  }
+
+  /** Tells the page about the list, only when it changed. */
+  private publish(): void {
+    const list = this.all();
+    const text = JSON.stringify(list);
+    if (text !== this.shown) {
+      this.shown = text;
+      this.onChange(list);
+    }
   }
 }

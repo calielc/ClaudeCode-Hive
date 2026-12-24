@@ -2,6 +2,7 @@
  * Gets the newest code of Hive from GitHub and starts the app. No installer is needed.
  *
  *   npm run app
+ *   npm run app -- --workspace=<folder>    opens this folder and not the last one
  *
  * The steps:
  * 1. On the branch `main` with no local changes, it pulls the new commits. On any other branch, or with local
@@ -107,6 +108,9 @@ const child = spawn(
   [
     join(root, "node_modules", "electron-vite", "bin", "electron-vite.js"),
     "preview",
+    // Everything after "--" goes to the app.
+    "--",
+    ...process.argv.slice(2),
   ],
   { cwd: root, env, detached: true, stdio: "ignore", windowsHide: true },
 );
