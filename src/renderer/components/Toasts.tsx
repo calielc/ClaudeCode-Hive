@@ -37,6 +37,7 @@ export function Toasts() {
                 void window.hive.reminders.set({
                   id: reminder.id,
                   folder: reminder.folder,
+                  workspace: reminder.workspace,
                   title: reminder.title,
                   at: Date.now() + SNOOZE_MS,
                 })

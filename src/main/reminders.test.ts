@@ -26,6 +26,7 @@ test("a valid reminder passes and a wrong shape does not", () => {
     { ...base, at: "soon" },
     { ...base, at: Number.NaN },
     { ...base, folder: undefined },
+    { ...base, workspace: 3 },
   ]) {
     assert.equal(isReminderInput(bad), false);
   }
@@ -45,6 +46,12 @@ test("parseReminders drops bad items and keeps the last one of a session", () =>
     { ...base, id: "c" },
   ]);
   assert.deepEqual(parseReminders({}), []);
+});
+
+test("a reminder keeps the workspace where the user set it", () => {
+  const item = { ...base, workspace: "/w" };
+  assert.deepEqual(parseReminders([item]), [item]);
+  assert.deepEqual(withReminder([], item), [item]);
 });
 
 test("a new time replaces the reminder of a session, also one that fired", () => {

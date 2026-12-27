@@ -32,32 +32,23 @@ export async function searchDirectories(
   directories: string[],
   text: string,
 ): Promise<string[]> {
-  const ids = new Set<string>();
-  // One folder at a time, so the number of files that are open stays small.
+  const needle = prepareNeedle(text);
+  const files: { directory: string; file: string }[] = [];
   for (const directory of directories) {
-    for (const id of await searchDirectory(directory, text)) {
-      ids.add(id);
+    for (const file of await jsonlFiles(directory)) {
+      files.push({ directory, file });
     }
   }
-  return [...ids];
-}
-
-/** The ids of the sessions in a project folder whose transcripts contain the text, ignoring case. */
-export async function searchDirectory(
-  directory: string,
-  text: string,
-): Promise<string[]> {
-  const needle = prepareNeedle(text);
-  const files = await jsonlFiles(directory);
   const ids = new Set<string>();
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < files.length) {
-      const file = files[next];
+      const item = files[next];
       next += 1;
-      if (file === undefined) {
+      if (item === undefined) {
         break;
       }
+      const { directory, file } = item;
       try {
         if (containsFolded(await readFile(file), needle)) {
           const id = sessionIdFromPath(relative(directory, file));
@@ -68,6 +59,7 @@ export async function searchDirectory(
       } catch {}
     }
   };
+  // Four files at a time over all the folders, so the number of files that are open stays small.
   await Promise.all(Array.from({ length: 4 }, worker));
   return [...ids];
 }

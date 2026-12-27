@@ -3,7 +3,12 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { branchMove, forkParent, liveSessionId } from "./live-session.ts";
+import {
+  branchMove,
+  forkParent,
+  liveSessionId,
+  movedSessionIds,
+} from "./live-session.ts";
 
 const TAB = "11111111-1111-4111-8111-111111111111";
 const MIDDLE = "22222222-2222-4222-8222-222222222222";
@@ -27,6 +32,20 @@ test("a tab whose process moved to a new session follows it", async () => {
   });
   assert.equal(await liveSessionId(TAB, dir), LIVE);
   assert.equal(await liveSessionId(MIDDLE, dir), LIVE);
+});
+
+test("the session that a process moved to from a tab is found, and not that of an ended process", () => {
+  const files = (pid: number) => ({
+    "1.json": { pid, sessionId: LIVE, formerNames: [{ sessionId: TAB }] },
+    "2.json": { pid: process.pid, sessionId: MIDDLE },
+  });
+  const dir = directory(files(process.pid));
+  writeFileSync(join(dir, "3.json"), "{not json");
+  assert.deepEqual(movedSessionIds(new Set([TAB]), dir), [LIVE]);
+  assert.deepEqual(movedSessionIds(new Set([MIDDLE]), dir), []);
+  const dead = directory(files(2 ** 22 + 12345));
+  assert.deepEqual(movedSessionIds(new Set([TAB]), dead), []);
+  assert.deepEqual(movedSessionIds(new Set([TAB]), join(dir, "no")), []);
 });
 
 test("a tab whose session did not change keeps its id", async () => {

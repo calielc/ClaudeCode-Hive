@@ -133,7 +133,7 @@ test("changes are saved after a short delay, and only what changed", (t) => {
 
   // Act: a drag makes many small changes
   store.setState({ splitX: 0.41 });
-  store.setState({ splitX: 0.42 });
+  store.setState({ splitX: 0.42, includeSubfolders: false });
   assert.equal(saved.settings.length, 0, "nothing is saved at once");
   t.mock.timers.tick(300);
 
@@ -141,6 +141,7 @@ test("changes are saved after a short delay, and only what changed", (t) => {
   assert.equal(saved.settings.length, 1);
   assert.equal(saved.settings[0]?.[0], "/work");
   assert.equal(saved.settings[0]?.[1].splitX, 0.42);
+  assert.equal(saved.settings[0]?.[1].includeSubfolders, false);
   assert.equal("folder" in (saved.settings[0]?.[1] ?? {}), false);
   assert.equal(saved.tabs.length, 0, "the tabs did not change");
   assert.equal(saved.global.length, 0);

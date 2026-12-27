@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { processAlive, saveWorkspaceSettings } from "../src/main/workspaces";
 import { eventually, type Hive, launchHive, workspaceFolder } from "./app";
-import { createFixture } from "./fixture";
+import { createFixture, folderName, writeSession } from "./fixture";
 
 describe("a new window", () => {
   let hive: Hive;
@@ -164,6 +164,7 @@ describe("a start with a folder", () => {
 });
 
 describe("a start with a folder that another Hive owns", () => {
+  const id = "12121212-1212-4212-8212-121212121212";
   let hive: Hive;
   let folder: string;
 
@@ -171,6 +172,21 @@ describe("a start with a folder that another Hive owns", () => {
     const fixture = createFixture();
     folder = join(fixture.home, "taken");
     mkdirSync(folder);
+    const projectDirectory = join(
+      dirname(fixture.projectDirectory),
+      folderName(folder),
+    );
+    mkdirSync(projectDirectory);
+    writeSession(
+      { ...fixture, home: folder, projectDirectory },
+      {
+        id,
+        title: "Later",
+        branch: "main",
+        model: "claude-opus-5-5",
+        prompt: "Add a cart",
+      },
+    );
     const directory = workspaceFolder(fixture, folder);
     mkdirSync(directory, { recursive: true });
     // The test run is a live process, so its number stands for another Hive.
@@ -194,7 +210,11 @@ describe("a start with a folder that another Hive owns", () => {
 
   test("a reminder of that workspace stays when its session cannot open", async () => {
     const { page } = hive;
-    const reminder = { id: "r-1", folder, title: "Later" };
+    // The session is on the list behind the notice, but it must not open there.
+    await eventually(async () =>
+      assert.ok((await hive.state()).sessions.some((item) => item.id === id)),
+    );
+    const reminder = { id, folder, title: "Later" };
     await page.evaluate(
       (item) =>
         window.hive.reminders.set({ ...item, at: Date.now() + 3_600_000 }),
@@ -212,7 +232,7 @@ describe("a start with a folder that another Hive owns", () => {
     const left = await page.evaluate(() => window.hive.reminders.list());
     assert.deepEqual(
       left.map((item) => item.id),
-      ["r-1"],
+      [id],
     );
   });
 });

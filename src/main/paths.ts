@@ -21,7 +21,7 @@ function projectName(folder: string): string {
 }
 
 /** Windows ignores the case of a path, so the names of its project directories can differ in case only. */
-const sameCase = (name: string): string =>
+const foldCase = (name: string): string =>
   process.platform === "win32" ? name.toLowerCase() : name;
 
 /**
@@ -29,9 +29,9 @@ const sameCase = (name: string): string =>
  * and `code-diff` give the same name. `sessionStartFolder` finds the real folder.
  */
 export function maybeSubfolderProject(folder: string, name: string): boolean {
-  const own = sameCase(projectName(folder));
+  const own = foldCase(projectName(folder));
   const prefix = own.endsWith("-") ? own : `${own}-`;
-  const other = sameCase(name);
+  const other = foldCase(name);
   return other !== own && other.startsWith(prefix);
 }
 
@@ -56,7 +56,7 @@ export function sessionStartFolder(
 ): string | undefined {
   let current = workingDirectory;
   for (;;) {
-    if (sameCase(projectName(current)) === sameCase(name)) {
+    if (foldCase(projectName(current)) === foldCase(name)) {
       return current;
     }
     const parent = dirname(current);

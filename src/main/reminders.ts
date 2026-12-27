@@ -21,6 +21,7 @@ export function isReminderInput(
     typeof item.id === "string" &&
     item.id !== "" &&
     typeof item.folder === "string" &&
+    (item.workspace === undefined || typeof item.workspace === "string") &&
     typeof item.title === "string" &&
     typeof item.at === "number" &&
     Number.isFinite(item.at)
@@ -41,6 +42,7 @@ export function parseReminders(value: unknown): Reminder[] {
     byId.set(item.id, {
       id: item.id,
       folder: item.folder,
+      ...(item.workspace ? { workspace: item.workspace } : {}),
       title: item.title,
       at: item.at,
       ...(typeof firedAt === "number" && Number.isFinite(firedAt)
@@ -61,6 +63,7 @@ export function withReminder(
     {
       id: reminder.id,
       folder: reminder.folder,
+      ...(reminder.workspace ? { workspace: reminder.workspace } : {}),
       title: reminder.title,
       at: reminder.at,
     },

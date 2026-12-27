@@ -2,7 +2,7 @@ import type {
   OpenTabRef,
   PtyBranch,
   PtyMove,
-  Reminder,
+  ReminderTarget,
   SessionInfo,
 } from "@shared/types";
 import { clampFontSize } from "./font-size";
@@ -148,21 +148,23 @@ function activateOpenTab(id: string): boolean {
 
 /** Opens the session of a reminder. A session that is open comes forward, and a closed one resumes in its own folder. */
 export async function openReminderSession(
-  reminder: Pick<Reminder, "id" | "folder" | "title">,
+  reminder: ReminderTarget,
 ): Promise<boolean> {
-  if (activateOpenTab(reminder.id)) {
+  if (!getState().workspaceBlocked && activateOpenTab(reminder.id)) {
     return true;
   }
   if (!(await hive().canOpenSession(reminder.id))) {
     return false;
   }
-  // A session belongs to the workspace of its folder, so that workspace opens first. A session of a sub folder that
-  // is on the list opens here.
-  if (
-    reminder.folder !== activeFolder &&
-    !getState().sessions.some((item) => item.id === reminder.id) &&
-    !(await switchWorkspace(reminder.folder))
-  ) {
+  // The workspace where the user set the reminder opens first. A session that is on the list opens here. Behind the
+  // notice of a blocked workspace nothing opens.
+  const workspace = reminder.workspace ?? reminder.folder;
+  const { sessions, workspaceBlocked } = getState();
+  const here =
+    !workspaceBlocked &&
+    (workspace === activeFolder ||
+      sessions.some((item) => item.id === reminder.id));
+  if (!here && !(await switchWorkspace(workspace))) {
     return false;
   }
   if (activateOpenTab(reminder.id)) {
@@ -181,9 +183,7 @@ export async function openReminderSession(
  * A click on a reminder that fired: opens its session and drops the reminder. If another Hive owns the workspace, the
  * session does not open and the reminder stays.
  */
-export async function openReminder(
-  reminder: Pick<Reminder, "id" | "folder" | "title">,
-): Promise<void> {
+export async function openReminder(reminder: ReminderTarget): Promise<void> {
   if (await openReminderSession(reminder)) {
     removeReminder(reminder.id);
   }
@@ -196,9 +196,11 @@ export function setReminder(sessionId: string, at: number): void {
   const info = [...openSessions, ...sessions].find(
     (item) => item.id === sessionId,
   );
+  const folder = tab?.folder ?? info?.folder ?? selectedFolder;
   void hive().reminders.set({
     id: sessionId,
-    folder: tab?.folder ?? info?.folder ?? selectedFolder,
+    folder,
+    ...(folder === selectedFolder ? {} : { workspace: selectedFolder }),
     title: info?.title ?? tab?.title ?? "Session",
     at,
   });

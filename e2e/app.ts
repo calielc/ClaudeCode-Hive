@@ -15,6 +15,7 @@ export interface HiveState {
   selectedTabId: string | null;
   layout: string;
   tabs: { id: string; title: string }[];
+  sessions: { id: string }[];
   slots: (string | null)[];
   tabIds: string[];
   tags: Record<string, string>;
@@ -26,7 +27,14 @@ export interface HiveState {
   fontSize: number;
   update: { version: string; url: string } | null;
   dismissedUpdate: string;
-  reminders: { id: string; title: string; at: number; firedAt?: number }[];
+  reminders: {
+    id: string;
+    folder: string;
+    workspace?: string;
+    title: string;
+    at: number;
+    firedAt?: number;
+  }[];
 }
 
 /** The folder of Hive where a workspace keeps its files, inside the data folder of a fixture. */

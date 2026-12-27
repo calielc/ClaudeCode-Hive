@@ -480,6 +480,20 @@ async function listSessions(
   );
 }
 
+/** The project directories that hold a session of a folder below the workspace that still exists. */
+export async function subfolderDirectories(
+  workspace: string,
+): Promise<string[]> {
+  const sessions = await listSubfolderSessions(workspace, new Map());
+  return [
+    ...new Set(
+      sessions.flatMap((session) =>
+        session.folder ? [projectDirectory(session.folder)] : [],
+      ),
+    ),
+  ];
+}
+
 /** The sessions of every folder below the workspace that still exists. */
 async function listSubfolderSessions(
   workspace: string,

@@ -4,11 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { containsFolded, prepareNeedle } from "./fold-search.ts";
-import {
-  searchDirectories,
-  searchDirectory,
-  sessionIdFromPath,
-} from "./search-core.ts";
+import { searchDirectories, sessionIdFromPath } from "./search-core.ts";
 
 const has = (text: string, needle: string): boolean =>
   containsFolded(Buffer.from(text), prepareNeedle(needle));
@@ -54,7 +50,7 @@ test("searching a folder finds sessions, also by what a sub agent did", async ()
     join(directory, "three", "subagents", "agent-1.jsonl"),
     '{"text":"built diff2 page"}\n',
   );
-  const ids = (await searchDirectory(directory, "diff2")).sort();
+  const ids = (await searchDirectories([directory], "diff2")).sort();
   assert.deepEqual(ids, ["three", "two"]);
 });
 

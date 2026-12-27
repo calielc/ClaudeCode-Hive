@@ -220,12 +220,20 @@ export interface Reminder {
   id: string;
   /** The folder of the session, so a closed session can be resumed. */
   folder: string;
+  /** The workspace where the user set it, when that is not the folder of the session. */
+  workspace?: string;
   title: string;
   /** Milliseconds since 1970 when the reminder is due. */
   at: number;
   /** Set when the reminder was due and Hive told the user. It stays until the user reacts. */
   firedAt?: number;
 }
+
+/** What opens the session of a reminder. */
+export type ReminderTarget = Pick<
+  Reminder,
+  "id" | "folder" | "workspace" | "title"
+>;
 
 /** The API the preload script puts on `window.hive`. */
 export interface HiveApi {
@@ -366,9 +374,7 @@ export interface HiveApi {
     /** The list changed, because a reminder was set, removed or fired. */
     onChange(listener: (reminders: Reminder[]) => void): () => void;
     /** The user clicked the system notification of a reminder. */
-    onOpen(
-      listener: (reminder: Pick<Reminder, "id" | "folder" | "title">) => void,
-    ): () => void;
+    onOpen(listener: (reminder: ReminderTarget) => void): () => void;
   };
   update: {
     /** The newer release that the last check found, or null. */
