@@ -79,6 +79,7 @@ import {
   saveWorkspacePlugins,
   saveWorkspaceSettings,
   saveWorkspaceTabs,
+  sessionsOpenElsewhere,
   workspaceDirectory,
 } from "./workspaces";
 
@@ -552,11 +553,30 @@ function registerIpc(): void {
   });
   ipcMain.handle(
     "sessions:scan",
-    (_event, folder: string, open: OpenTabRef[]) => scan(folder, open),
+    (_event, folder: string, open: OpenTabRef[], includeSubfolders: unknown) =>
+      scan(folder, open, includeSubfolders === true),
   );
-  ipcMain.handle("sessions:search", (_event, folder: string, text: string) =>
-    searchSessions(folder, text),
+  ipcMain.handle(
+    "sessions:search",
+    (_event, folder: string, text: string, includeSubfolders: unknown) =>
+      searchSessions(folder, text, includeSubfolders === true),
   );
+  // Workspaces can show the same session when one includes its sub folders. Only one Hive can run it.
+  ipcMain.handle("sessions:canOpen", async (event, id: string) => {
+    if (!sessionsOpenElsewhere().has(id)) {
+      return true;
+    }
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      type: "info" as const,
+      message: "This session is open in another Hive",
+      detail: "Close its tab there first, and then open it here.",
+    };
+    await (window
+      ? dialog.showMessageBox(window, options)
+      : dialog.showMessageBox(options));
+    return false;
+  });
   ipcMain.on("app:home", (event) => {
     event.returnValue = homedir();
   });

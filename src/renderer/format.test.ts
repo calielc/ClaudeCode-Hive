@@ -8,6 +8,7 @@ import {
   modelFamily,
   relativeAge,
   shortModelName,
+  subfolderLabel,
 } from "./format.ts";
 
 test("model names are short", () => {
@@ -49,4 +50,14 @@ test("a branch has the name that the user gave, or a title from its parent", () 
   assert.equal(branchTitle("  spaced  ", "Fix login"), "spaced");
   assert.equal(branchTitle("", "Fix login"), "Branch of Fix login");
   assert.equal(branchTitle("   ", "Fix login"), "Branch of Fix login");
+});
+
+test("a session below its workspace shows its path from there", () => {
+  assert.equal(subfolderLabel("/a/code", "/a/code/shop/api"), "shop/api");
+  assert.equal(subfolderLabel("/", "/a"), "a");
+  assert.equal(subfolderLabel("D:\\Code", "d:\\code\\shop"), "shop");
+  assert.equal(subfolderLabel("/a/code", "/a/code"), undefined);
+  assert.equal(subfolderLabel("/a/code", "/a/code-diff"), undefined);
+  assert.equal(subfolderLabel("/a/code", "/a/Code/shop"), undefined);
+  assert.equal(subfolderLabel("/a/code", undefined), undefined);
 });

@@ -197,6 +197,9 @@ export function sanitizeSettings(value: unknown): Partial<WorkspaceSettings> {
   if (isNumber(value.sidebarWidth)) {
     result.sidebarWidth = value.sidebarWidth;
   }
+  if (typeof value.includeSubfolders === "boolean") {
+    result.includeSubfolders = value.includeSubfolders;
+  }
   return result;
 }
 
@@ -520,13 +523,44 @@ export function ownedByAnother(
   pid = process.pid,
   alive: (pid: number) => boolean = processAlive,
 ): boolean {
-  const owner = readJson(lockFile(folder, root));
+  return lockedByAnother(lockFile(folder, root), pid, alive);
+}
+
+function lockedByAnother(
+  file: string,
+  pid: number,
+  alive: (pid: number) => boolean,
+): boolean {
+  const owner = readJson(file);
   return (
     isRecord(owner) &&
     isNumber(owner.pid) &&
     owner.pid !== pid &&
     alive(owner.pid)
   );
+}
+
+/** The ids of the sessions that have a tab in another Hive that still runs. */
+export function sessionsOpenElsewhere(
+  root = hiveDirectory(),
+  pid = process.pid,
+  alive: (pid: number) => boolean = processAlive,
+): Set<string> {
+  const ids = new Set<string>();
+  for (const directory of workspaceDirectories(root)) {
+    if (!lockedByAnother(join(directory, "lock"), pid, alive)) {
+      continue;
+    }
+    const saved = readJson(join(directory, "tabs.json"));
+    if (isRecord(saved) && Array.isArray(saved.tabs)) {
+      for (const tab of saved.tabs) {
+        if (isRecord(tab) && typeof tab.id === "string") {
+          ids.add(tab.id);
+        }
+      }
+    }
+  }
+  return ids;
 }
 
 /**
@@ -588,6 +622,8 @@ export function releaseWorkspace(folder: string, root = hiveDirectory()): void {
 export interface RestoreContext {
   running: ReadonlySet<string>;
   undocked: ReadonlySet<string>;
+  /** The sessions that are open in another Hive. They do not come back here. */
+  elsewhere?: ReadonlySet<string>;
 }
 
 /**
@@ -612,6 +648,7 @@ export function restorableTabs(
       tabs.push(item);
     } else if (
       folder !== "" &&
+      !context.elsewhere?.has(item.id) &&
       existsSync(join(projectDirectory(folder), `${item.id}.jsonl`))
     ) {
       tabs.push({ ...item, resume: true });
@@ -660,7 +697,10 @@ export function openWorkspace(
     folder: key,
     data: {
       settings,
-      tabs: restorableTabs(readWorkspaceTabs(key, root), context),
+      tabs: restorableTabs(readWorkspaceTabs(key, root), {
+        ...context,
+        elsewhere: sessionsOpenElsewhere(root),
+      }),
     },
   };
 }

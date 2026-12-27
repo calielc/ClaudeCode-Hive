@@ -27,6 +27,21 @@ async function jsonlFiles(directory: string): Promise<string[]> {
   return files;
 }
 
+/** The ids of the sessions in several project folders whose transcripts contain the text. */
+export async function searchDirectories(
+  directories: string[],
+  text: string,
+): Promise<string[]> {
+  const ids = new Set<string>();
+  // One folder at a time, so the number of files that are open stays small.
+  for (const directory of directories) {
+    for (const id of await searchDirectory(directory, text)) {
+      ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
 /** The ids of the sessions in a project folder whose transcripts contain the text, ignoring case. */
 export async function searchDirectory(
   directory: string,

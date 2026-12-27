@@ -68,6 +68,22 @@ export function abbreviatePath(path: string, home: string): string {
   return home && path.startsWith(home) ? `~${path.slice(home.length)}` : path;
 }
 
+/** The path of a session below its workspace, or undefined when it is not in a sub folder. */
+export function subfolderLabel(
+  workspace: string,
+  folder: string | undefined,
+): string | undefined {
+  // Only Windows paths start with a drive or a share, and Windows ignores the case.
+  const fold = (path: string): string =>
+    /^([a-z]:|\\\\)/i.test(path) ? path.toLowerCase() : path;
+  const parent = workspace.replace(/[\\/]+$/, "");
+  if (!folder || !fold(folder).startsWith(fold(parent))) {
+    return undefined;
+  }
+  const rest = folder.slice(parent.length);
+  return /^[\\/]./.test(rest) ? rest.slice(1) : undefined;
+}
+
 /** The title of a branch: the name that the user gave, or the title of the parent with a note. */
 export function branchTitle(name: string, parentTitle: string): string {
   const trimmed = name.trim();
