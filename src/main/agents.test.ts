@@ -3,7 +3,11 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { listAgents, readAgentTranscript } from "./agents.ts";
+import {
+  listAgents,
+  readAgentTranscript,
+  releaseAgentTranscript,
+} from "./agents.ts";
 import { projectDirectory } from "./paths.ts";
 
 const SESSION = "11111111-1111-4111-8111-111111111111";
@@ -108,4 +112,87 @@ test("the transcript of an agent is read with or without the prefix, and a chang
   utimesSync(join(directory, "agent-a1.jsonl"), later, later);
   assert.equal((await readAgentTranscript(folder, SESSION, "a1")).length, 2);
   assert.deepEqual(await readAgentTranscript(folder, SESSION, "none"), []);
+});
+
+test("a change to a transcript or to its meta file shows in the next list", async () => {
+  const { folder, directory } = setup();
+  agent(directory, "agent-a", { description: "First" }, working);
+  assert.equal((await listAgents(folder, SESSION))[0]?.running, true);
+
+  writeFileSync(join(directory, "agent-a.jsonl"), working + answered);
+  const [done] = await listAgents(folder, SESSION);
+  assert.equal(done?.running, false);
+  assert.equal(done?.model, "claude-haiku-5-5");
+
+  writeFileSync(
+    join(directory, "agent-a.meta.json"),
+    JSON.stringify({ description: "Second name" }),
+  );
+  assert.equal(
+    (await listAgents(folder, SESSION))[0]?.description,
+    "Second name",
+  );
+});
+
+test("files that did not change are not read again", async () => {
+  // Arrange: new names of the same length, with the old file times, look like no change
+  const { folder, directory } = setup();
+  agent(directory, "agent-a", { description: "First" }, working);
+  const files = ["agent-a.jsonl", "agent-a.meta.json"].map((name) =>
+    join(directory, name),
+  );
+  const time = new Date(Date.now() - 5000);
+  const write = (model: string, description: string): void => {
+    writeFileSync(files[0] ?? "", working.replace("sonnet", model));
+    writeFileSync(files[1] ?? "", JSON.stringify({ description }));
+    for (const file of files) {
+      utimesSync(file, time, time);
+    }
+  };
+  write("sonnet", "First");
+  const [before] = await listAgents(folder, SESSION);
+
+  // Act
+  write("tennos", "Other");
+  const [after] = await listAgents(folder, SESSION);
+
+  // Assert
+  assert.equal(after?.description, "First");
+  assert.deepEqual(after, before);
+});
+
+test("the model is found when it is far from the end of a large transcript", async () => {
+  const { folder, directory } = setup();
+  const result = line({
+    type: "user",
+    message: {
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: "t",
+          content: "x".repeat(2 * 1024 * 1024),
+        },
+      ],
+    },
+  });
+  agent(directory, "agent-big", { description: "Big" }, working + result);
+  const [big] = await listAgents(folder, SESSION);
+  assert.equal(big?.model, "claude-sonnet-5-5");
+  assert.equal(big?.running, true);
+});
+
+test("a released transcript is read again, and the others stay", async () => {
+  const { folder, directory } = setup();
+  writeFileSync(join(directory, "agent-r1.jsonl"), answered);
+  const first = await readAgentTranscript(folder, SESSION, "r1");
+  assert.equal(await readAgentTranscript(folder, SESSION, "r1"), first);
+
+  writeFileSync(join(directory, "agent-r2.jsonl"), answered);
+  const other = await readAgentTranscript(folder, SESSION, "r2");
+
+  releaseAgentTranscript("agent-r1");
+  assert.equal(await readAgentTranscript(folder, SESSION, "r2"), other);
+  const second = await readAgentTranscript(folder, SESSION, "r1");
+  assert.notEqual(second, first);
+  assert.deepEqual(second, first);
 });

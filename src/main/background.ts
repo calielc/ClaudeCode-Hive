@@ -1,8 +1,9 @@
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { BackgroundSummary } from "@shared/types";
 import { MAX_BYTES, SAFE_ID, STALE_MS } from "./agents";
 import { projectDirectory } from "./paths";
+import { readTail } from "./tail";
 
 type Json = Record<string, unknown>;
 
@@ -294,13 +295,7 @@ async function loadRows(file: string): Promise<Data[]> {
   if (cached && cached.modified === info.mtimeMs && cached.size === info.size) {
     return cached.rows;
   }
-  let raw = await readFile(file, "utf8");
-  if (raw.length > MAX_BYTES) {
-    // Drop the first partial line of the cut.
-    raw = raw.slice(raw.length - MAX_BYTES);
-    raw = raw.slice(raw.indexOf("\n") + 1);
-  }
-  const rows = parseRows(raw);
+  const rows = parseRows((await readTail(file, MAX_BYTES)).text);
   cache.set(file, { modified: info.mtimeMs, size: info.size, rows });
   return rows;
 }

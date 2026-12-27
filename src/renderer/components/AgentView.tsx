@@ -8,6 +8,7 @@ import type {
 } from "@shared/types";
 import { type UIEvent, useEffect, useRef, useState } from "react";
 import { activateTab } from "../actions";
+import { startPolling } from "../poll";
 import { setState, useStore } from "../state";
 import { pressable } from "./a11y";
 import { ModelBadge } from "./ModelBadge";
@@ -24,22 +25,7 @@ function usePolled<T>(
   const [value, setValue] = useState<T>(initial);
   // `key` stands for what `load` reads. `load` itself is a new function on every render.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for what `load` reads, and `load` changes on every render.
-  useEffect(() => {
-    let alive = true;
-    const tick = (): void => {
-      void load().then((next) => {
-        if (alive) {
-          setValue(next);
-        }
-      });
-    };
-    tick();
-    const timer = setInterval(tick, intervalMs);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [key, intervalMs]);
+  useEffect(() => startPolling(load, setValue, intervalMs), [key, intervalMs]);
   return value;
 }
 
@@ -439,11 +425,25 @@ export function AgentTranscript({
   sessionId: string;
   agentId: string;
 }) {
+  const lastLoad = useRef<Promise<unknown>>(Promise.resolve());
   const entries = usePolled<TranscriptEntry[]>(
-    () => window.hive.agents.transcript(folder, sessionId, agentId),
+    () => {
+      const load = window.hive.agents.transcript(folder, sessionId, agentId);
+      lastLoad.current = load;
+      return load;
+    },
     [],
     1500,
     `${folder}|${sessionId}|${agentId}`,
+  );
+  // The main process keeps the transcript while this view shows it. A load that still runs fills that cache again, so
+  // the release waits for it.
+  useEffect(
+    () => () => {
+      const release = () => window.hive.agents.release(agentId);
+      void lastLoad.current.then(release, release);
+    },
+    [agentId],
   );
   const { box, onScroll } = useFollowEnd(entries);
   return (

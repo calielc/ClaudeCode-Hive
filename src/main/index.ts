@@ -30,7 +30,11 @@ import {
   shell,
   Tray,
 } from "electron";
-import { listAgents, readAgentTranscript } from "./agents";
+import {
+  listAgents,
+  readAgentTranscript,
+  releaseAgentTranscript,
+} from "./agents";
 import { listBackground, readBackgroundDetail } from "./background";
 import { isAppUrl, isOpenable } from "./external-url";
 import { resolveFolder } from "./folder-path";
@@ -543,6 +547,11 @@ function registerIpc(): void {
     async (_event, folder: string, sessionId: string, agentId: string) =>
       readAgentTranscript(folder, await liveSessionId(sessionId), agentId),
   );
+  ipcMain.on("agents:release", (_event, agentId: unknown) => {
+    if (typeof agentId === "string") {
+      releaseAgentTranscript(agentId);
+    }
+  });
   ipcMain.handle(
     "shells:list",
     async (_event, folder: string, sessionId: string) =>
