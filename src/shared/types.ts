@@ -75,6 +75,8 @@ export interface SessionDetails {
 
 export interface SessionInfo {
   id: string;
+  /** The folder of the session, when it is a sub folder of the workspace. */
+  folder?: string;
   title: string;
   /** Milliseconds since 1970. */
   modified: number;
@@ -176,6 +178,8 @@ export interface WorkspaceSettings {
   tags: Record<string, string>;
   sidebarHidden: boolean;
   sidebarWidth: number;
+  /** The list also shows the sessions of the folders below the workspace. */
+  includeSubfolders: boolean;
 }
 
 /** What Hive keeps for the whole app in `~/.claude-sessions/settings.json`. */
@@ -229,8 +233,18 @@ export interface HiveApi {
   /** True when Hive runs with HIVE_DEBUG=1, so tests can drive the window. */
   debug: boolean;
   home: string;
-  scan(folder: string, open: OpenTabRef[]): Promise<ScanResult>;
-  search(folder: string, text: string): Promise<string[]>;
+  scan(
+    folder: string,
+    open: OpenTabRef[],
+    includeSubfolders: boolean,
+  ): Promise<ScanResult>;
+  search(
+    folder: string,
+    text: string,
+    includeSubfolders: boolean,
+  ): Promise<string[]>;
+  /** False when the session is open in another running Hive. The main process then tells the user. */
+  canOpenSession(id: string): Promise<boolean>;
   /** Asks the user to confirm, then deletes a closed session from the disk. Gives true when it deleted. */
   deleteSession(folder: string, id: string, title: string): Promise<boolean>;
   readUsage(): Promise<UsageSnapshot | null>;

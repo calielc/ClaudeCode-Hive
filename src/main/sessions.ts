@@ -11,7 +11,16 @@ import type {
 } from "@shared/types";
 import { SAFE_ID } from "./agents";
 import { liveSessionId } from "./live-session";
-import { hiveDirectory, projectDirectory, repoName, repoPath } from "./paths";
+import {
+  claudeDirectory,
+  hiveDirectory,
+  isSubfolder,
+  maybeSubfolderProject,
+  projectDirectory,
+  repoName,
+  repoPath,
+  sessionStartFolder,
+} from "./paths";
 
 const NEW_SESSION_TITLE = "New Session";
 const AGENT_STALE_MS = 15 * 60 * 1000;
@@ -394,44 +403,134 @@ async function openSession(
   };
 }
 
+/** The start folder of each transcript below a workspace. It never changes, so a found one stays. */
+const startFolderCache = new Map<
+  string,
+  { modified: number; folder?: string }
+>();
+
+async function startFolder(
+  file: string,
+  name: string,
+  modified: number,
+): Promise<string | undefined> {
+  const cached = startFolderCache.get(file);
+  if (cached && (cached.folder || cached.modified === modified)) {
+    return cached.folder;
+  }
+  let folder: string | undefined;
+  for (const read of [headLines, tailLines]) {
+    for (const text of await read(file, 128 * 1024)) {
+      const cwd = text.includes('"cwd"') ? parse(text)?.cwd : undefined;
+      if (typeof cwd === "string" && cwd) {
+        folder = sessionStartFolder(cwd, name);
+      }
+      if (folder) {
+        break;
+      }
+    }
+    if (folder) {
+      break;
+    }
+  }
+  startFolderCache.set(file, { modified, folder });
+  return folder;
+}
+
+/**
+ * The sessions of one project directory. With `findFolder`, each session carries the folder that it gives, and a
+ * session without one is left out.
+ */
+async function listSessions(
+  directory: string,
+  states: Map<string, SessionState>,
+  findFolder?: (file: string, modified: number) => Promise<string | undefined>,
+): Promise<SessionInfo[]> {
+  const names = await readdir(directory).catch((): string[] => []);
+  const sessions = await Promise.all(
+    names
+      .filter(
+        (name) =>
+          name.endsWith(".jsonl") &&
+          SAFE_ID.test(name.slice(0, -".jsonl".length)),
+      )
+      .map(async (name): Promise<SessionInfo | undefined> => {
+        const id = name.slice(0, -".jsonl".length);
+        const file = join(directory, name);
+        try {
+          const modified = (await stat(file)).mtimeMs;
+          const folder = await findFolder?.(file, modified);
+          if (findFolder && !folder) {
+            return undefined;
+          }
+          return {
+            id,
+            title: await title(file, id, modified),
+            modified,
+            state: states.get(id) ?? "ready",
+            ...(folder ? { folder } : {}),
+          };
+        } catch {
+          return undefined;
+        }
+      }),
+  );
+  return sessions.filter(
+    (session): session is SessionInfo => session !== undefined,
+  );
+}
+
+/** The sessions of every folder below the workspace that still exists. */
+async function listSubfolderSessions(
+  workspace: string,
+  states: Map<string, SessionState>,
+): Promise<SessionInfo[]> {
+  const root = join(claudeDirectory(), "projects");
+  const names = await readdir(root).catch((): string[] => []);
+  const exists = new Map<string, Promise<boolean>>();
+  const isThere = (folder: string): Promise<boolean> => {
+    const known =
+      exists.get(folder) ??
+      stat(folder).then(
+        (info) => info.isDirectory(),
+        () => false,
+      );
+    exists.set(folder, known);
+    return known;
+  };
+  const found = await Promise.all(
+    names
+      .filter((name) => maybeSubfolderProject(workspace, name))
+      .map((name) =>
+        listSessions(join(root, name), states, async (file, modified) => {
+          const folder = await startFolder(file, name, modified);
+          return folder &&
+            isSubfolder(workspace, folder) &&
+            (await isThere(folder))
+            ? folder
+            : undefined;
+        }),
+      ),
+  );
+  return found.flat();
+}
+
 export async function scan(
   folder: string,
   openTabs: OpenTabRef[],
+  includeSubfolders = false,
 ): Promise<ScanResult> {
-  const directory = projectDirectory(folder);
   const states = await readStates();
-  let names: string[] = [];
-  try {
-    names = await readdir(directory);
-  } catch {
-    names = [];
+  const sessions = await listSessions(projectDirectory(folder), states);
+  if (includeSubfolders) {
+    const known = new Set(sessions.map((session) => session.id));
+    for (const session of await listSubfolderSessions(folder, states)) {
+      if (!known.has(session.id)) {
+        known.add(session.id);
+        sessions.push(session);
+      }
+    }
   }
-
-  const sessions = (
-    await Promise.all(
-      names
-        .filter(
-          (name) =>
-            name.endsWith(".jsonl") &&
-            SAFE_ID.test(name.slice(0, -".jsonl".length)),
-        )
-        .map(async (name): Promise<SessionInfo | undefined> => {
-          const id = name.slice(0, -".jsonl".length);
-          const file = join(directory, name);
-          try {
-            const modified = (await stat(file)).mtimeMs;
-            return {
-              id,
-              title: await title(file, id, modified),
-              modified,
-              state: states.get(id) ?? "ready",
-            };
-          } catch {
-            return undefined;
-          }
-        }),
-    )
-  ).filter((session): session is SessionInfo => session !== undefined);
   sessions.sort((left, right) => right.modified - left.modified);
 
   const openCards = await Promise.all(

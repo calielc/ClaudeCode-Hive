@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { containsFolded, prepareNeedle } from "./fold-search.ts";
-import { searchDirectory, sessionIdFromPath } from "./search-core.ts";
+import {
+  searchDirectories,
+  searchDirectory,
+  sessionIdFromPath,
+} from "./search-core.ts";
 
 const has = (text: string, needle: string): boolean =>
   containsFolded(Buffer.from(text), prepareNeedle(needle));
@@ -52,4 +56,17 @@ test("searching a folder finds sessions, also by what a sub agent did", async ()
   );
   const ids = (await searchDirectory(directory, "diff2")).sort();
   assert.deepEqual(ids, ["three", "two"]);
+});
+
+test("a search over several folders joins the results, and a missing folder gives none", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hive-search-many-"));
+  for (const name of ["one", "two"]) {
+    mkdirSync(join(root, name));
+    writeFileSync(join(root, name, `${name}.jsonl`), "needle-77");
+  }
+  const ids = await searchDirectories(
+    ["one", "two", "none"].map((name) => join(root, name)),
+    "needle-77",
+  );
+  assert.deepEqual(ids.sort(), ["one", "two"]);
 });

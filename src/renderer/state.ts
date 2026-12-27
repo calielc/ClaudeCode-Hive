@@ -34,6 +34,8 @@ export interface State extends PaneState {
   sidebarHidden: boolean;
   /** The width of the left panel, in pixels. */
   sidebarWidth: number;
+  /** The list also shows the sessions of the folders below the workspace. */
+  includeSubfolders: boolean;
   /** Counts the requests to focus the search field. The field focuses itself after the page shows it. */
   searchFocusRequest: number;
   /** A newer release of Hive, found by the check in the main process. */
@@ -83,6 +85,7 @@ export function workspacePatch(
     splitY: settings.splitY ?? 0.5,
     sidebarHidden: settings.sidebarHidden ?? false,
     sidebarWidth: clampSidebarWidth(settings.sidebarWidth),
+    includeSubfolders: settings.includeSubfolders ?? false,
   };
 }
 
@@ -157,6 +160,7 @@ export function flushSave(): void {
     splitY: state.splitY,
     sidebarHidden: state.sidebarHidden,
     sidebarWidth: state.sidebarWidth,
+    includeSubfolders: state.includeSubfolders,
   });
   if (settings !== lastSettings) {
     lastSettings = settings;

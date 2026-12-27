@@ -32,6 +32,7 @@ import {
   saveWorkspacePlugins,
   saveWorkspaceSettings,
   saveWorkspaceTabs,
+  sessionsOpenElsewhere,
   workspaceDirectories,
   workspaceDirectory,
   workspaceName,
@@ -111,6 +112,7 @@ test("a wrong value in the settings is dropped", () => {
       tags: { a: "red", b: 3 },
       sidebarHidden: "yes",
       sidebarWidth: 300,
+      includeSubfolders: "yes",
     }),
     { tags: { a: "red" }, sidebarWidth: 300 },
   );
@@ -500,4 +502,24 @@ test("the list skips a workspace without a folder in its settings, and a missing
     [folder],
   );
   assert.deepEqual(await listWorkspaces(join(root, "missing")), []);
+});
+
+test("a session with a tab in another Hive that runs is open elsewhere, and its tab does not come back here", () => {
+  // Arrange
+  const root = setup();
+  mkdirSync(projectDirectory(ONE), { recursive: true });
+  writeFileSync(join(projectDirectory(ONE), "s1.jsonl"), "{}\n");
+  const tabs = { tabs: [{ id: "s1", folder: ONE, title: "A" }, { no: 1 }] };
+  saveWorkspaceTabs(TWO, tabs, root);
+  acquireLock(TWO, root, 4242, () => true);
+
+  // Act
+  const elsewhere = sessionsOpenElsewhere(root, 1, () => true);
+
+  // Assert
+  assert.deepEqual([...elsewhere], ["s1"]);
+  assert.equal(sessionsOpenElsewhere(root, 1, () => false).size, 0);
+  assert.equal(sessionsOpenElsewhere(root, 4242, () => true).size, 0);
+  const restored = restorableTabs(tabs, { ...none, elsewhere }) as typeof tabs;
+  assert.deepEqual(restored.tabs, []);
 });

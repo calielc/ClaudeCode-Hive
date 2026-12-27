@@ -36,8 +36,11 @@ const api: HiveApi = {
   debug: process.env.HIVE_DEBUG === "1",
   // The main process resolves the home folder of the user with the operating system. A shell can set HOME to a path style that Windows does not use, such as /c/Users/name.
   home: ipcRenderer.sendSync("app:home") as string,
-  scan: (folder, open) => ipcRenderer.invoke("sessions:scan", folder, open),
-  search: (folder, text) => ipcRenderer.invoke("sessions:search", folder, text),
+  scan: (folder, open, includeSubfolders) =>
+    ipcRenderer.invoke("sessions:scan", folder, open, includeSubfolders),
+  search: (folder, text, includeSubfolders) =>
+    ipcRenderer.invoke("sessions:search", folder, text, includeSubfolders),
+  canOpenSession: (id) => ipcRenderer.invoke("sessions:canOpen", id),
   setTemporary: (folder, id, title, temporary) =>
     ipcRenderer.invoke("sessions:setTemporary", folder, id, title, temporary),
   deleteSession: (folder, id, title) =>

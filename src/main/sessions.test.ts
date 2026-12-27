@@ -217,3 +217,42 @@ test("an open session shows the tokens of its last prompt, each reply counted on
     partial: false,
   });
 });
+
+test("the sessions of sub folders are listed with their folder only when asked", async () => {
+  // Arrange
+  const { folder, directory } = setup();
+  const add = (path: string, id: string, cwd = path, make = true): void => {
+    if (make) {
+      mkdirSync(path, { recursive: true });
+    }
+    mkdirSync(projectDirectory(path), { recursive: true });
+    writeFileSync(
+      join(projectDirectory(path), `${id}.jsonl`),
+      line({ type: "ai-title", aiTitle: id }) + line({ type: "user", cwd }),
+    );
+  };
+  const api = join(folder, "shop", "api");
+  writeFileSync(join(directory, "own.jsonl"), "");
+  add(api, "deep", join(api, "src"));
+  // The same project directory as `my-repo/shop/api`, but it is not below the workspace.
+  add(`${folder}-shop-api`, "sibling");
+  add(join(folder, "gone"), "gone", join(folder, "gone"), false);
+  writeFileSync(join(projectDirectory(api), "no-cwd.jsonl"), "");
+
+  // Act
+  const off = await scan(folder, []);
+  const on = await scan(folder, [], true);
+
+  // Assert
+  assert.deepEqual(
+    off.sessions.map((session) => session.id),
+    ["own"],
+  );
+  assert.deepEqual(
+    on.sessions.map((session) => [session.id, session.folder]).sort(),
+    [
+      ["deep", api],
+      ["own", undefined],
+    ],
+  );
+});

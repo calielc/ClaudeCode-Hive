@@ -6,8 +6,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { activateTab, installHooks, openSession, setQuery } from "../actions";
-import { countdown, relativeAge } from "../format";
+import {
+  activateTab,
+  installHooks,
+  openSession,
+  setIncludeSubfolders,
+  setQuery,
+} from "../actions";
+import { countdown, relativeAge, subfolderLabel } from "../format";
 import { formatReminder } from "../reminder-time";
 import { setState, useStore } from "../state";
 import { tagColor } from "../themes";
@@ -48,12 +54,33 @@ function openMenu(event: MouseEvent, sessionId: string): void {
 export function Sidebar() {
   return (
     <aside className="sidebar">
-      <FolderRow />
+      <div className="sidebar-folder">
+        <FolderRow />
+        <SubfolderCheckbox />
+      </div>
       <SearchField />
       <Counts />
       <SessionList />
       <UsageBars />
     </aside>
+  );
+}
+
+function SubfolderCheckbox() {
+  const checked = useStore((state) => state.includeSubfolders);
+  return (
+    <label
+      className="subfolder-check"
+      title="Also list the sessions of the folders below this one"
+    >
+      <input
+        type="checkbox"
+        aria-label="Include subfolders"
+        checked={checked}
+        onChange={(event) => setIncludeSubfolders(event.target.checked)}
+      />
+      Subfolders
+    </label>
   );
 }
 
@@ -253,6 +280,9 @@ function SessionRow({
   now: number;
   note?: string;
 }) {
+  const subfolder = useStore((state) =>
+    subfolderLabel(state.selectedFolder, session.folder),
+  );
   const selected = useStore((state) => state.selectedTabId === session.id);
   const tag = useStore((state) => state.tags[session.id]);
   const color = tagColor(tag);
@@ -268,13 +298,18 @@ function SessionRow({
       }
       draggable
       onDragStart={(event) => startDrag(event, session.id)}
-      onClick={() => openSession(session)}
-      {...pressable(() => openSession(session))}
+      onClick={() => void openSession(session)}
+      {...pressable(() => void openSession(session))}
       onContextMenu={(event) => openMenu(event, session.id)}
     >
       <StateDot state={session.state} />
       <div className="row-text">
         <span className="row-title">{session.title}</span>
+        {subfolder && (
+          <span className="subfolder" title={session.folder}>
+            {subfolder}
+          </span>
+        )}
         {note && <span className="row-note">{note}</span>}
       </div>
       <ReminderMark id={session.id} now={now} />
@@ -313,6 +348,9 @@ function SessionCard({ session, now }: { session: SessionInfo; now: number }) {
   );
   const folder = useStore(
     (state) => state.tabs.find((item) => item.id === session.id)?.folder,
+  );
+  const subfolder = useStore((state) =>
+    subfolderLabel(state.selectedFolder, folder),
   );
   const details = session.details;
   const color = tagColor(tag);
@@ -360,6 +398,11 @@ function SessionCard({ session, now }: { session: SessionInfo; now: number }) {
           ⋯
         </button>
       </div>
+      {subfolder && (
+        <div className="subfolder" title={folder}>
+          {subfolder}
+        </div>
+      )}
       {folder && (
         <AgentList
           tabId={session.id}

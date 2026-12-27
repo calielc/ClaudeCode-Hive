@@ -46,6 +46,7 @@ before(async () => {
         splitX: 0.3,
         sidebarHidden: true,
         sidebarWidth: 250,
+        includeSubfolders: true,
       },
       tabs: null,
     },
@@ -63,6 +64,7 @@ test("the first state comes from the settings of the open workspace", () => {
   assert.equal(state.splitY, 0.5);
   assert.equal(state.sidebarHidden, true);
   assert.equal(state.sidebarWidth, 250);
+  assert.equal(state.includeSubfolders, true);
   assert.equal(state.workspaceBlocked, null);
   assert.equal(state.dismissedUpdate, "1.0.0");
   assert.equal(state.isLoading, true);
@@ -77,6 +79,7 @@ test("a workspace without settings or tabs gets the defaults and the default the
   assert.equal(patch.splitX, 0.5);
   assert.equal(patch.splitY, 0.5);
   assert.equal(patch.sidebarHidden, false);
+  assert.equal(patch.includeSubfolders, false);
   assert.equal(patch.layout, "single");
   assert.deepEqual(store.workspacePatch({}, "not tabs", "Nord").tabs, []);
 });

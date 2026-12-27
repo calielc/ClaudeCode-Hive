@@ -1,13 +1,13 @@
 import { parentPort } from "node:worker_threads";
-import { searchDirectory } from "./search-core";
+import { searchDirectories } from "./search-core";
 
 interface Request {
   requestId: number;
-  directory: string;
+  directories: string[];
   text: string;
 }
 
 parentPort?.on("message", async (request: Request) => {
-  const ids = await searchDirectory(request.directory, request.text);
+  const ids = await searchDirectories(request.directories, request.text);
   parentPort?.postMessage({ requestId: request.requestId, ids });
 });

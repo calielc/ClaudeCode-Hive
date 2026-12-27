@@ -117,37 +117,55 @@ export async function setSessionTemporary(
   }
 }
 
-export function openSession(session: SessionInfo): void {
-  const tab = getState().tabs.find((item) => item.id === session.id);
-  if (tab) {
-    activateTab(tab.id);
+export async function openSession(session: SessionInfo): Promise<void> {
+  if (activateOpenTab(session.id)) {
+    return;
+  }
+  const { selectedFolder } = getState();
+  if (
+    !(await hive().canOpenSession(session.id)) ||
+    selectedFolder !== getState().selectedFolder ||
+    // A second click can come before the answer.
+    activateOpenTab(session.id)
+  ) {
     return;
   }
   openTab({
     id: session.id,
-    folder: getState().selectedFolder,
+    folder: session.folder ?? selectedFolder,
     title: session.title,
     resume: true,
   });
+}
+
+function activateOpenTab(id: string): boolean {
+  const open = getState().tabs.some((tab) => tab.id === id);
+  if (open) {
+    activateTab(id);
+  }
+  return open;
 }
 
 /** Opens the session of a reminder. A session that is open comes forward, and a closed one resumes in its own folder. */
 export async function openReminderSession(
   reminder: Pick<Reminder, "id" | "folder" | "title">,
 ): Promise<boolean> {
-  if (getState().tabs.some((tab) => tab.id === reminder.id)) {
-    activateTab(reminder.id);
+  if (activateOpenTab(reminder.id)) {
     return true;
   }
-  // A session belongs to the workspace of its folder, so that workspace opens first.
+  if (!(await hive().canOpenSession(reminder.id))) {
+    return false;
+  }
+  // A session belongs to the workspace of its folder, so that workspace opens first. A session of a sub folder that
+  // is on the list opens here.
   if (
     reminder.folder !== activeFolder &&
+    !getState().sessions.some((item) => item.id === reminder.id) &&
     !(await switchWorkspace(reminder.folder))
   ) {
     return false;
   }
-  if (getState().tabs.some((tab) => tab.id === reminder.id)) {
-    activateTab(reminder.id);
+  if (activateOpenTab(reminder.id)) {
     return true;
   }
   openTab({
@@ -180,7 +198,7 @@ export function setReminder(sessionId: string, at: number): void {
   );
   void hive().reminders.set({
     id: sessionId,
-    folder: tab?.folder ?? selectedFolder,
+    folder: tab?.folder ?? info?.folder ?? selectedFolder,
     title: info?.title ?? tab?.title ?? "Session",
     at,
   });
@@ -194,7 +212,7 @@ export async function deleteSession(sessionId: string): Promise<void> {
   }
   const info = sessions.find((item) => item.id === sessionId);
   const deleted = await hive().deleteSession(
-    selectedFolder,
+    info?.folder ?? selectedFolder,
     sessionId,
     info?.title ?? "this session",
   );
@@ -426,7 +444,7 @@ export function dropOnPane(id: string, pane: number): void {
   const session = state.sessions.find((item) => item.id === id);
   if (session) {
     applyPanes({ ...paneState(), activePane: pane });
-    openSession(session);
+    void openSession(session);
   }
 }
 
@@ -589,6 +607,13 @@ function syncOpenTabs(): void {
   hive().setOpenTabs(openRefs());
 }
 
+/** Shows or hides the sessions of the folders below the workspace. The list and a running search follow at once. */
+export function setIncludeSubfolders(includeSubfolders: boolean): void {
+  setState({ includeSubfolders });
+  void refresh();
+  setQuery(getState().query);
+}
+
 /** Reads the sessions of the selected folder and the open tabs. Tab titles follow the session names, also after /rename. */
 export async function refresh(): Promise<void> {
   if (scanning) {
@@ -596,10 +621,14 @@ export async function refresh(): Promise<void> {
     return;
   }
   scanning = true;
-  const folder = getState().selectedFolder;
+  const { selectedFolder: folder, includeSubfolders } = getState();
   try {
-    const result = await hive().scan(folder, openRefs());
-    if (folder === getState().selectedFolder) {
+    const result = await hive().scan(folder, openRefs(), includeSubfolders);
+    const now = getState();
+    if (
+      folder === now.selectedFolder &&
+      includeSubfolders === now.includeSubfolders
+    ) {
       setState({ sessions: result.sessions, isLoading: false });
     }
     const renamed = new Map(
@@ -654,7 +683,8 @@ export function setQuery(query: string): void {
     if (token !== searchToken) {
       return;
     }
-    const ids = await hive().search(getState().selectedFolder, text);
+    const { selectedFolder, includeSubfolders } = getState();
+    const ids = await hive().search(selectedFolder, text, includeSubfolders);
     if (token === searchToken) {
       setState({ contentMatches: ids, isSearching: false });
     }
