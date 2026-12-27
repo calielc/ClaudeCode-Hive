@@ -1,8 +1,9 @@
 import type { UpdateInfo } from "@shared/types";
 
-/** The newest published release of Hive. GitHub leaves out drafts and pre-releases here. */
-export const RELEASES_URL =
-  "https://api.github.com/repos/calielc/ClaudeCode-Hive/releases/latest";
+const REPOSITORY = "calielc/ClaudeCode-Hive";
+export const RELEASES_URL = `https://api.github.com/repos/${REPOSITORY}/releases`;
+/** The files of a release must come from here. */
+export const FILES_URL = `https://github.com/${REPOSITORY}/releases/download/`;
 
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
 
@@ -44,8 +45,17 @@ export function isNewer(candidate: string, current: string): boolean {
   return next.prerelease === "" && now.prerelease !== "";
 }
 
-/** Reads the answer of the releases API. A draft, a pre-release or an answer of the wrong shape gives nothing. */
-export function parseRelease(json: unknown): UpdateInfo | undefined {
+/** A newer release, with the address of the file that made it count. */
+export interface FoundRelease {
+  version: string;
+  url: string;
+  file: string;
+}
+
+function parseRelease(
+  json: unknown,
+  wanted: (name: string) => boolean,
+): FoundRelease | undefined {
   if (typeof json !== "object" || json === null) {
     return undefined;
   }
@@ -61,33 +71,104 @@ export function parseRelease(json: unknown): UpdateInfo | undefined {
   if (!parseVersion(tag) || !/^https?:\/\//.test(url)) {
     return undefined;
   }
-  return { version: tag.trim().replace(/^v/i, ""), url };
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const file = assets.find(
+    (asset) =>
+      typeof asset?.name === "string" &&
+      wanted(asset.name) &&
+      asset.state === "uploaded" &&
+      typeof asset.browser_download_url === "string",
+  )?.browser_download_url;
+  return file
+    ? { version: tag.trim().replace(/^v/i, ""), url, file }
+    : undefined;
 }
 
 /**
- * Asks for the latest release. It gives nothing when the answer is not a usable release, for example a draft.
- * It throws when the request fails, so the caller can try again soon.
+ * The newest release of the list that is newer than `current` and has the wanted file. Most releases have no
+ * installers, so the latest one is often not the right one. Drafts, pre-releases and bad entries do not count.
  */
-export async function fetchLatest(
-  url: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<UpdateInfo | undefined> {
-  const response = await fetchFn(url, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      "User-Agent": "Hive-update-check",
-    },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) {
-    throw new Error(`The answer was ${response.status}.`);
+export function pickRelease(
+  json: unknown,
+  current: string,
+  wanted: (name: string) => boolean,
+): FoundRelease | undefined {
+  let best: FoundRelease | undefined;
+  for (const entry of Array.isArray(json) ? json : []) {
+    const release = parseRelease(entry, wanted);
+    if (release && isNewer(release.version, best?.version ?? current)) {
+      best = release;
+    }
   }
-  return parseRelease(await response.json());
+  return best;
+}
+
+const PAGE_SIZE = 100;
+/** A release with installers can be many releases back, because every merge makes a release. */
+const MAX_PAGES = 10;
+
+/** True when the page is full and all of it is newer than the app, so the next page can hold a newer release too. */
+function mayHaveMore(json: unknown, current: string): boolean {
+  return (
+    Array.isArray(json) &&
+    json.length === PAGE_SIZE &&
+    !json.some(
+      (entry) =>
+        typeof entry?.tag_name === "string" &&
+        parseVersion(entry.tag_name) !== undefined &&
+        !isNewer(entry.tag_name, current),
+    )
+  );
+}
+
+/**
+ * Asks for the releases and takes the newest usable one. It gives nothing when no release is newer.
+ * It throws when a request fails, so the caller can try again soon.
+ */
+export async function fetchNewest(
+  url: string,
+  current: string,
+  wanted: (name: string) => boolean,
+  fetchFn: typeof fetch = fetch,
+): Promise<FoundRelease | undefined> {
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const response = await fetchFn(
+      `${url}?per_page=${PAGE_SIZE}&page=${page}`,
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "Hive-update-check",
+        },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`The answer was ${response.status}.`);
+    }
+    const json: unknown = await response.json();
+    const found = pickRelease(json, current, wanted);
+    if (found || !mayHaveMore(json, current)) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+/** The part of the app that gets an update. Only an installed Windows app has one (see `self-update.ts`). */
+export interface Installer {
+  /** Downloads the update that `folder` describes and checks it against its hash. */
+  download(folder: string): Promise<void>;
 }
 
 export interface UpdateCheckerOptions {
   current: string;
   url: string;
+  /** The file that a release must have to count. */
+  wanted: (name: string) => boolean;
+  /** The address of that file must start with this text. */
+  filePrefix?: string;
+  /** Without one, the notice only links to the page of the release. */
+  installer?: Installer;
   onFound: (info: UpdateInfo) => void;
   /** Time between two checks. */
   intervalMs?: number;
@@ -104,7 +185,8 @@ export interface UpdateCheckerOptions {
 const MAX_QUICK_RETRIES = 3;
 
 /**
- * Checks for a newer release now and then. It tells the caller once for each new version.
+ * Checks for a newer release now and then. It tells the caller once for each new version, and once more when the
+ * version is downloaded.
  * A failed check, for example on a laptop that wakes up without a network, tries again soon and not after hours.
  */
 export class UpdateChecker {
@@ -122,31 +204,56 @@ export class UpdateChecker {
     this.options.log?.(message);
   }
 
-  /** One check. It gives true if the request worked, with or without a newer release. */
-  async check(): Promise<boolean> {
-    let found: UpdateInfo | undefined;
+  private tell(info: UpdateInfo): void {
+    if (
+      info.version === this.available?.version &&
+      info.ready === this.available.ready
+    ) {
+      return;
+    }
+    this.available = info;
     try {
-      found = await fetchLatest(this.options.url, this.options.fetchFn);
+      this.options.onFound(info);
+    } catch (error) {
+      // The release is kept in `available`, so a page that loads later can still ask for it.
+      this.log(`The message to the windows failed: ${String(error)}`);
+    }
+  }
+
+  /** One check. It gives true if it worked, with or without a newer release. */
+  async check(): Promise<boolean> {
+    const { url, current, wanted, filePrefix = "", installer } = this.options;
+    let found: FoundRelease | undefined;
+    try {
+      found = await fetchNewest(url, current, wanted, this.options.fetchFn);
     } catch (error) {
       this.log(`The check failed: ${String(error)}`);
       return false;
     }
     this.log(
-      `The check worked. The latest release is ${found?.version ?? "none"}.`,
+      `The check worked. The newer release is ${found?.version ?? "none"}.`,
     );
-    if (
-      found &&
-      isNewer(found.version, this.options.current) &&
-      found.version !== this.available?.version
-    ) {
-      this.available = found;
-      try {
-        this.options.onFound(found);
-      } catch (error) {
-        // The release is kept in `available`, so a page that loads later can still ask for it.
-        this.log(`The message to the windows failed: ${String(error)}`);
-      }
+    if (!found?.file.startsWith(filePrefix)) {
+      return true;
     }
+    const { version, url: page, file } = found;
+    if (this.available?.version === version && this.available.ready) {
+      return true;
+    }
+    if (!installer) {
+      this.tell({ version, url: page, ready: false });
+      return true;
+    }
+    try {
+      await installer.download(file.slice(0, file.lastIndexOf("/") + 1));
+    } catch (error) {
+      // The user can still download it by hand, and the next check tries again.
+      this.log(`The download failed: ${String(error)}`);
+      this.tell({ version, url: page, ready: false });
+      return false;
+    }
+    this.log(`Version ${version} is ready.`);
+    this.tell({ version, url: page, ready: true });
     return true;
   }
 

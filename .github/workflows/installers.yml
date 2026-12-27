@@ -106,6 +106,8 @@ jobs:
           name: installers-${{ matrix.name }}
           path: |
             dist/Hive-*.exe
+            dist/Hive-*.exe.blockmap
+            dist/latest.yml
             dist/Hive-*.dmg
             dist/Hive-*.zip
           if-no-files-found: error
@@ -126,4 +128,7 @@ jobs:
           path: installers
           merge-multiple: true
       # --clobber replaces the files of an earlier build of the same release.
-      - run: gh release upload "${TAG}" installers/* --clobber --repo "${GITHUB_REPOSITORY}"
+      # latest.yml goes last: installed apps read it, and then the installer that it names must be there.
+      - run: |
+          gh release upload "${TAG}" installers/Hive-* --clobber --repo "${GITHUB_REPOSITORY}"
+          gh release upload "${TAG}" installers/latest.yml --clobber --repo "${GITHUB_REPOSITORY}"

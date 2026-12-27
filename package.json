@@ -47,6 +47,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-web-links": "^0.12.0",
     "@xterm/xterm": "^6.0.0",
+    "electron-updater": "6.8.11",
     "node-pty": "^1.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -56,6 +57,13 @@
     "productName": "Hive",
     "artifactName": "Hive-${version}-${os}-${arch}.${ext}",
     "npmRebuild": false,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "calielc",
+        "repo": "ClaudeCode-Hive"
+      }
+    ],
     "afterPack": "scripts/ad-hoc-sign.cjs",
     "files": [
       "out/**",

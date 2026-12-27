@@ -7,25 +7,33 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { eventually, type Hive, launchHive } from "./app";
 
-/** A local stand-in for the releases API of GitHub. `latest` is the tag that it reports. */
-function releaseServer(
-  latest: string,
-): Promise<{ server: Server; url: string }> {
+/** A local stand-in for the releases API of GitHub. A newer release without installers comes before the one of `tag`. */
+function releaseServer(tag: string): Promise<{ server: Server; url: string }> {
   const server = createServer((_request, response) => {
     response.setHeader("Content-Type", "application/json");
     response.end(
-      JSON.stringify({
-        tag_name: latest,
-        html_url: `http://127.0.0.1/releases/tag/${latest}`,
-        draft: false,
-        prerelease: false,
-      }),
+      JSON.stringify(
+        [
+          { version: "v99.1.0", files: [] },
+          { version: tag, files: ["latest.yml", "Hive.dmg"] },
+        ].map(({ version, files }) => ({
+          tag_name: version,
+          html_url: `http://127.0.0.1/releases/tag/${version}`,
+          draft: false,
+          prerelease: false,
+          assets: files.map((name) => ({
+            name,
+            state: "uploaded",
+            browser_download_url: `http://127.0.0.1/${version}/${name}`,
+          })),
+        })),
+      ),
     );
   });
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address() as AddressInfo;
-      resolve({ server, url: `http://127.0.0.1:${port}/latest` });
+      resolve({ server, url: `http://127.0.0.1:${port}/releases` });
     });
   });
 }
@@ -77,6 +85,31 @@ describe("the notice of a newer release", () => {
     );
   });
 
+  test("a version that is ready offers a restart", async () => {
+    // An app that is not installed cannot install, so the message comes from the test.
+    const send = (ready: boolean) =>
+      hive.app.evaluate(
+        ({ BrowserWindow }, info) =>
+          BrowserWindow.getAllWindows()[0]?.webContents.send(
+            "update:available",
+            info,
+          ),
+        { version: "99.0.0", url: "http://127.0.0.1/", ready },
+      );
+    await send(true);
+    const link = hive.page.locator(".update-link");
+    await eventually(async () =>
+      assert.equal(await link.textContent(), "Restart to update 99.0.0"),
+    );
+    // Hive that is not installed has no installer, so the click changes nothing.
+    await link.click();
+    assert.equal(await link.isVisible(), true);
+    await send(false);
+    await eventually(async () =>
+      assert.equal(await link.textContent(), "Update 99.0.0"),
+    );
+  });
+
   test("the cross hides the notice for that version", async () => {
     await hive.page.locator(".update-dismiss").click();
     await eventually(async () =>
@@ -87,7 +120,7 @@ describe("the notice of a newer release", () => {
 });
 
 describe("no notice", () => {
-  test("when the latest release is not newer than the app", async () => {
+  test("when no release with installers is newer than the app", async () => {
     const release = await releaseServer("v2.0.0");
     const folder = mkdtempSync(join(tmpdir(), "hive-update-"));
     const logFile = join(folder, "update.log");
@@ -102,7 +135,7 @@ describe("no notice", () => {
     try {
       // Wait until the check has run. Then a newer release would have shown, so no notice means that it is not newer.
       await eventually(() =>
-        assert.match(readFileSync(logFile, "utf8"), /latest release is 2.0.0/),
+        assert.match(readFileSync(logFile, "utf8"), /newer release is none/),
       );
       await new Promise((resolve) => setTimeout(resolve, 300));
       assert.equal(await hive.page.locator(".update-notice").count(), 0);

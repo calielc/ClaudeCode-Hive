@@ -25,7 +25,7 @@ export interface HiveState {
   workspaceBlocked: { folder: string; pid: number } | null;
   sidebarHidden: boolean;
   fontSize: number;
-  update: { version: string; url: string } | null;
+  update: { version: string; url: string; ready: boolean } | null;
   dismissedUpdate: string;
   reminders: {
     id: string;

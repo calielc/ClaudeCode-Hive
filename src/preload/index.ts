@@ -126,6 +126,7 @@ const api: HiveApi = {
   },
   update: {
     get: () => ipcRenderer.invoke("update:get"),
+    install: () => ipcRenderer.invoke("update:install"),
     onAvailable: (listener) =>
       listen<[UpdateInfo]>("update:available", listener),
   },

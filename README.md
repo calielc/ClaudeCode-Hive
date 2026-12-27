@@ -31,6 +31,8 @@ The installers for Windows and macOS are on the Releases page of this repository
 - Windows: run `Hive-<version>-win-x64.exe`. The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose "More info", then "Run anyway".
 - macOS: open the `.dmg` for your Mac and drag Hive to Applications. Use `arm64` for Apple Silicon and `x64` for an Intel Mac. The app is not notarized. The first time, open it with a right click and "Open".
 
+After the first install, Hive on Windows keeps itself up to date. It downloads a newer release that has installers, and a notice offers a restart. On macOS, the notice has a link to the download. `docs/FEATURES.md`, section 9, describes it.
+
 ## Requirements
 
 - Node.js 22.18 or later, to build and run from source. The scripts in `scripts/` run TypeScript directly.

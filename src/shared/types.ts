@@ -162,6 +162,8 @@ export interface UpdateInfo {
   version: string;
   /** The page of the release, where the user downloads the installer. */
   url: string;
+  /** True when the version is downloaded, so a restart installs it. */
+  ready: boolean;
 }
 
 /** What Hive keeps for one workspace (a folder) in `settings.json`. A missing field takes its default. */
@@ -380,7 +382,9 @@ export interface HiveApi {
   update: {
     /** The newer release that the last check found, or null. */
     get(): Promise<UpdateInfo | null>;
-    /** A check finds a newer release. */
+    /** Asks the user, then closes Hive, installs the version that is ready and starts Hive again. */
+    install(): Promise<void>;
+    /** A check finds a newer release, or its download is done. */
     onAvailable(listener: (info: UpdateInfo) => void): () => void;
   };
   windows: {

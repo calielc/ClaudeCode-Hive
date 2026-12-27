@@ -14,10 +14,10 @@ import {
   dropOnPane,
   newSession,
   newTemporarySession,
-  openUpdatePage,
   selectPane,
   setLayout,
   setSplit,
+  startUpdate,
   toggleSidebar,
   undock,
 } from "../actions";
@@ -238,7 +238,7 @@ export function TopBar() {
   );
 }
 
-/** A small notice that a newer release exists. A click opens its page. The cross closes the notice for that version. */
+/** A small notice that a newer release exists. A click restarts into it, or opens its page if it is not downloaded. The cross closes the notice for that version. */
 function UpdateNotice() {
   const update = useStore((state) => state.update);
   const dismissed = useStore((state) => state.dismissedUpdate);
@@ -250,10 +250,14 @@ function UpdateNotice() {
       <button
         type="button"
         className="update-link"
-        title={`Version ${update.version} is available. Open the download page.`}
-        onClick={openUpdatePage}
+        title={
+          update.ready
+            ? `Version ${update.version} is ready. Restart Hive to install it.`
+            : `Version ${update.version} is available. Open the download page.`
+        }
+        onClick={startUpdate}
       >
-        Update {update.version}
+        {update.ready ? "Restart to update" : "Update"} {update.version}
       </button>
       <button
         type="button"
