@@ -301,6 +301,8 @@ export interface HiveApi {
       sessionId: string,
       agentId: string,
     ): Promise<TranscriptEntry[]>;
+    /** Frees what the main process keeps for a transcript that no view shows. */
+    release(agentId: string): void;
   };
   shells: {
     /** The background shells that a session started, in the order they first appear. */

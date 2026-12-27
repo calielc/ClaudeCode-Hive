@@ -72,6 +72,7 @@ const api: HiveApi = {
       ipcRenderer.invoke("agents:list", folder, sessionId),
     transcript: (folder, sessionId, agentId) =>
       ipcRenderer.invoke("agents:transcript", folder, sessionId, agentId),
+    release: (agentId) => ipcRenderer.send("agents:release", agentId),
   },
   shells: {
     list: (folder, sessionId) =>

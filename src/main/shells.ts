@@ -1,8 +1,9 @@
-import { lstat, open, readFile, stat } from "node:fs/promises";
+import { lstat, open, stat } from "node:fs/promises";
 import { basename, join, sep } from "node:path";
 import type { ShellSummary } from "@shared/types";
 import { MAX_BYTES, SAFE_ID, STALE_MS } from "./agents";
 import { projectDirectory } from "./paths";
+import { readTail } from "./tail";
 
 const OUTPUT_BYTES = 524288;
 
@@ -82,13 +83,7 @@ async function loadTasks(
   if (cached && cached.modified === modified) {
     return cached.tasks;
   }
-  let raw = await readFile(file, "utf8");
-  if (raw.length > MAX_BYTES) {
-    // Drop the first partial line of the cut.
-    raw = raw.slice(raw.length - MAX_BYTES);
-    raw = raw.slice(raw.indexOf("\n") + 1);
-  }
-  const tasks = parseTasks(raw);
+  const tasks = parseTasks((await readTail(file, MAX_BYTES)).text);
   taskCache.set(file, { modified, tasks });
   return tasks;
 }
