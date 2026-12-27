@@ -30,6 +30,7 @@ import {
   shell,
   Tray,
 } from "electron";
+import { autoUpdater } from "electron-updater";
 import {
   listAgents,
   readAgentTranscript,
@@ -51,6 +52,13 @@ import { checkPluginPaths } from "./plugin-dirs";
 import { PtyManager } from "./pty";
 import { isReminderInput, ReminderStore } from "./reminders";
 import { searchSessions } from "./search";
+import {
+  isInstalled,
+  otherHiveRuns,
+  otherHiveRunsNow,
+  type WindowsInstaller,
+  windowsInstaller,
+} from "./self-update";
 import { scan } from "./sessions";
 import { listShells, readShellOutput } from "./shells";
 import { readUsage, readWaitingInfo, StatusMonitor } from "./status";
@@ -63,7 +71,7 @@ import {
   markTemporary,
   sweepTemporary,
 } from "./temporary";
-import { RELEASES_URL, UpdateChecker } from "./update-check";
+import { FILES_URL, RELEASES_URL, UpdateChecker } from "./update-check";
 import { closedWindowAction } from "./window-close";
 import {
   dropLock,
@@ -183,6 +191,53 @@ function baseWindow(
  * a line for each step to a file.
  */
 let updates: UpdateChecker | undefined;
+let installer: WindowsInstaller | undefined;
+let installing = false;
+/** True once the installer runs. It waits only about a second for Hive to close. */
+let restarting = false;
+
+/** Asks the user, then closes Hive, installs the version that is ready and starts Hive again. */
+async function installUpdate(window: BrowserWindow | null): Promise<void> {
+  const version = updates?.available?.ready && updates.available.version;
+  if (!installer || !version || installing) {
+    return;
+  }
+  installing = true;
+  const ask = (options: Electron.MessageBoxOptions) =>
+    window
+      ? dialog.showMessageBox(window, options)
+      : dialog.showMessageBox(options);
+  try {
+    // The installer ends every Hive that runs from its folder, with the sessions in it.
+    if (await otherHiveRuns(process.execPath)) {
+      await ask({
+        type: "info",
+        message: "Another Hive is open",
+        detail: `Close the other Hive first, because the installer ends it with its sessions. Version ${version} also installs when you close the last Hive.`,
+      });
+      return;
+    }
+    const running = ptys.runningIds().length;
+    if (running > 0) {
+      const { response } = await ask({
+        type: "warning",
+        buttons: ["Restart and update", "Cancel"],
+        defaultId: 1,
+        cancelId: 1,
+        message: `Restart Hive to install version ${version}?`,
+        detail: `${running === 1 ? "1 session runs and will end" : `${running} sessions run and will end`}. Work in progress stops. Your tabs come back after the restart, and each session with a transcript resumes. A temporary session is deleted.`,
+      });
+      if (response !== 0) {
+        return;
+      }
+    }
+    restarting = true;
+    installer.installOnQuit(false);
+    installer.install();
+  } finally {
+    installing = false;
+  }
+}
 
 function startUpdateChecks(): void {
   const url =
@@ -191,9 +246,21 @@ function startUpdateChecks(): void {
     return;
   }
   const logFile = process.env.HIVE_UPDATE_LOG;
+  try {
+    if (app.isPackaged && isInstalled(process.execPath)) {
+      installer = windowsInstaller(autoUpdater);
+    }
+  } catch {
+    // The notice still shows, with a link to the page of the release.
+  }
   updates = new UpdateChecker({
     current: process.env.HIVE_UPDATE_CURRENT_VERSION ?? app.getVersion(),
     url,
+    wanted: isMac
+      ? (name) => name.endsWith(".dmg")
+      : (name) => name === "latest.yml",
+    filePrefix: process.env.HIVE_UPDATE_URL ? "" : FILES_URL,
+    installer,
     delayMs: Number(process.env.HIVE_UPDATE_DELAY_MS) || undefined,
     intervalMs: Number(process.env.HIVE_UPDATE_INTERVAL_MS) || undefined,
     retryMs: Number(process.env.HIVE_UPDATE_RETRY_MS) || undefined,
@@ -607,6 +674,9 @@ function registerIpc(): void {
   });
   ipcMain.handle("usage:read", () => readUsage());
   ipcMain.handle("update:get", () => updates?.available ?? null);
+  ipcMain.handle("update:install", (event) =>
+    installUpdate(BrowserWindow.fromWebContents(event.sender)),
+  );
   ipcMain.handle("hooks:status", () => hooksStatus());
   ipcMain.handle("hooks:install", () => installHooks());
   ipcMain.handle("dialog:pickFolder", async (_event, startIn?: unknown) => {
@@ -1098,6 +1168,9 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   quitting = true;
+  if (updates?.available?.ready && !restarting) {
+    installer?.installOnQuit(!otherHiveRunsNow(process.execPath));
+  }
   monitor.stop();
   updates?.stop();
   reminders.stop();

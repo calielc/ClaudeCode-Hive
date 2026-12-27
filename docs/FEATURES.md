@@ -158,10 +158,13 @@ When the time comes, Hive does not change the focus. A toast shows in the corner
 ## 9. Updates
 
 - An installed Hive looks for a newer release on GitHub, 15 seconds after the start and then every 4 hours. It only reads the public list of releases. It sends no data about you.
-- If a newer release exists, a small notice "Update <version>" shows in the top bar, next to the layout buttons. A click opens the page of the release in your browser. You download and install the new version yourself.
+- Only a release with installers counts. A major release has them, and so does any other release that the owner built them for. Hive passes over all the other releases.
+- **An installed Windows Hive** downloads the new version in the background and checks it. Then the notice "Restart to update <version>" shows in the top bar, next to the layout buttons. A click closes Hive, installs the version and starts Hive again. If sessions run, Hive first says how many will end and asks. The tabs come back after the restart, and each session with a transcript resumes. Work in progress stops, and a temporary session is deleted.
+- If you do not restart, the version installs when you close Hive.
+- The installer ends every installed Hive that runs. So Hive never installs while another one is open. A click on the notice then asks you to close the other one first, and the version installs when you close the last Hive.
+- **On macOS**, Hive cannot replace itself. The notice says "Update <version>", and a click opens the page of the release in your browser. The same notice shows on Windows when the download fails.
 - The cross on the notice hides it for that version. A later release shows it again.
 - Drafts and pre-releases do not count. A check that fails, for example without a network, does nothing. It tries again after one minute, up to three times, and then at the next normal time.
-- The app does not update itself. A restart of Hive ends all terminals, so you choose when to install.
 - A Hive that runs from the source code (`npm run dev`) does not check.
 
 ## 10. Keys

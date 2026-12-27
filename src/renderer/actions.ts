@@ -379,10 +379,12 @@ export function selectPane(index: number): void {
   applyPanes(selectPaneState(paneState(), index));
 }
 
-/** Opens the page of the newer release in the browser. */
-export function openUpdatePage(): void {
+/** Restarts into the newer release when it is downloaded. Otherwise it opens the page of the release in the browser. */
+export function startUpdate(): void {
   const { update } = getState();
-  if (update) {
+  if (update?.ready) {
+    void hive().update.install();
+  } else if (update) {
     hive().openExternal(update.url);
   }
 }
