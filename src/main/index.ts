@@ -369,6 +369,7 @@ function notifyReminder(reminder: Reminder): void {
     broadcast("reminders:open", {
       id: reminder.id,
       folder: reminder.folder,
+      workspace: reminder.workspace,
       title: reminder.title,
     });
   });
@@ -385,7 +386,7 @@ const reminders = new ReminderStore(
   (list) => broadcast("reminders:changed", list),
   Number(process.env.HIVE_REMINDER_TICK_MS) || 15_000,
   undefined,
-  (reminder) => ownedByAnother(reminder.folder),
+  (reminder) => ownedByAnother(reminder.workspace ?? reminder.folder),
 );
 
 const monitor = new StatusMonitor((id, previous, next) => {

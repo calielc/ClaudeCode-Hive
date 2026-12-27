@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { projectDirectory } from "./paths";
+import { claudeDirectory, projectDirectory } from "./paths";
 import {
   acquireLock,
   importLegacy,
@@ -116,6 +116,9 @@ test("a wrong value in the settings is dropped", () => {
     }),
     { tags: { a: "red" }, sidebarWidth: 300 },
   );
+  assert.deepEqual(sanitizeSettings({ includeSubfolders: true }), {
+    includeSubfolders: true,
+  });
   assert.deepEqual(sanitizeSettings(null), {});
   assert.deepEqual(sanitizeSettings([]), {});
 });
@@ -522,4 +525,42 @@ test("a session with a tab in another Hive that runs is open elsewhere, and its 
   assert.equal(sessionsOpenElsewhere(root, 4242, () => true).size, 0);
   const restored = restorableTabs(tabs, { ...none, elsewhere }) as typeof tabs;
   assert.deepEqual(restored.tabs, []);
+});
+
+test("a workspace opens without the saved tab of a session that another Hive has open", () => {
+  // Arrange
+  const root = setup();
+  mkdirSync(projectDirectory(ONE), { recursive: true });
+  for (const id of ["mine", "taken", "cleared"]) {
+    writeFileSync(join(projectDirectory(ONE), `${id}.jsonl`), "{}\n");
+  }
+  const tab = (id: string) => ({ id, folder: ONE, title: id });
+  const tabs = [tab("mine"), tab("taken"), tab("cleared")];
+  saveWorkspaceTabs(ONE, { tabs }, root);
+  saveWorkspaceTabs(TWO, { tabs: [tab("taken")] }, root);
+  // The parent process lives, so it stands for another Hive.
+  acquireLock(TWO, root, process.ppid);
+  // Its tab moved to another session with /clear.
+  const processes = join(claudeDirectory(), "sessions");
+  mkdirSync(processes, { recursive: true });
+  writeFileSync(
+    join(processes, "1.json"),
+    JSON.stringify({
+      pid: process.ppid,
+      sessionId: "cleared",
+      formerNames: [{ sessionId: "taken" }],
+    }),
+  );
+
+  // Act
+  const opened = openWorkspace(ONE, none, root);
+
+  // Assert
+  assert.ok(opened.ok);
+  const restored = opened.data.tabs as { tabs: { id: string }[] };
+  assert.deepEqual(
+    restored.tabs.map((item) => item.id),
+    ["mine"],
+  );
+  releaseAll(root);
 });

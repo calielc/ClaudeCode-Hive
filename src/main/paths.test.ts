@@ -44,6 +44,15 @@ test("a project directory can belong to a sub folder when its name starts with t
   assert.equal(maybeSubfolderProject("/", "-a"), true);
 });
 
+test("the case of a project directory matters, but not on Windows", () => {
+  const windows = process.platform === "win32";
+  assert.equal(maybeSubfolderProject("/a/code", "-A-Code-shop"), windows);
+  assert.equal(
+    sessionStartFolder("/a/code/x", "-A-Code-x"),
+    windows ? "/a/code/x" : undefined,
+  );
+});
+
 test("a folder is below its parent at any depth, and a similar name is not", () => {
   const parent = join(tmpdir(), "code");
   assert.equal(isSubfolder(parent, join(parent, "shop", "api")), true);

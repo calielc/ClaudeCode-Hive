@@ -15,11 +15,15 @@ import { createFixture, folderName, writeSession } from "./fixture";
 
 const SHOP = "55555555-5555-4555-8555-555555555555";
 const TAKEN = "66666666-6666-4666-8666-666666666666";
+const CLEARED = "77777777-7777-4777-8777-777777777777";
+const OLD_CART = "88888888-8888-4888-8888-888888888888";
+const LATER = "99999999-9999-4999-8999-999999999999";
 
 describe("the sessions of sub folders", () => {
   let hive: Hive;
   let shop: string;
   let takenFile: string;
+  let oldCartFile: string;
 
   before(async () => {
     const fixture = createFixture();
@@ -47,6 +51,21 @@ describe("the sessions of sub folders", () => {
       note: "The marker maple-cart-4410 is in this conversation only.",
     });
     writeSession(below, { ...common, id: TAKEN, title: "Taken session" });
+    writeSession(below, { ...common, id: CLEARED, title: "After the clear" });
+    writeSession(below, { ...common, id: OLD_CART, title: "Old cart" });
+    writeSession(below, { ...common, id: LATER, title: "Later order" });
+    oldCartFile = join(below.projectDirectory, `${OLD_CART}.jsonl`);
+    // The process of the taken tab moved to a new session with /clear.
+    const processes = join(fixture.home, ".claude", "sessions");
+    mkdirSync(processes, { recursive: true });
+    writeFileSync(
+      join(processes, `${process.pid}.json`),
+      JSON.stringify({
+        pid: process.pid,
+        sessionId: CLEARED,
+        formerNames: [{ sessionId: TAKEN }],
+      }),
+    );
     // The test run is a live process, so its number in the lock file stands for another Hive.
     const other = workspaceFolder(fixture, shop);
     mkdirSync(other, { recursive: true });
@@ -56,6 +75,16 @@ describe("the sessions of sub folders", () => {
       JSON.stringify({ tabs: [{ id: TAKEN, folder: shop, title: "Taken" }] }),
     );
     hive = await launchHive({ fixture });
+    // The first button answers each dialog, and "Delete" is the first one.
+    await hive.app.evaluate(({ dialog }) => {
+      const seen = globalThis as unknown as { messages: string[] };
+      seen.messages = [];
+      dialog.showMessageBox = ((...args: unknown[]) => {
+        const options = args.at(-1) as { message: string };
+        seen.messages.push(options.message);
+        return Promise.resolve({ response: 0, checkboxChecked: false });
+      }) as typeof dialog.showMessageBox;
+    });
   });
   after(async () => {
     await hive.close();
@@ -89,15 +118,6 @@ describe("the sessions of sub folders", () => {
 
   test("do not open or go away when another Hive has them open", async () => {
     const { app, page } = hive;
-    await app.evaluate(({ dialog }) => {
-      const seen = globalThis as unknown as { messages: string[] };
-      seen.messages = [];
-      dialog.showMessageBox = ((...args: unknown[]) => {
-        const options = args.at(-1) as { message: string };
-        seen.messages.push(options.message);
-        return Promise.resolve({ response: 0, checkboxChecked: false });
-      }) as typeof dialog.showMessageBox;
-    });
     const messages = () =>
       app.evaluate(
         () => (globalThis as unknown as { messages: string[] }).messages,
@@ -107,13 +127,29 @@ describe("the sessions of sub folders", () => {
     await eventually(async () => assert.deepEqual(await messages(), [refusal]));
     assert.equal((await hive.state()).tabs.length, 0);
 
-    // The fake dialog answers "Delete", so only the refusal keeps the transcript.
+    // Only the refusal keeps the transcript, because the fake dialog answers "Delete".
     await row(page, "Taken session").click({ button: "right" });
     await page.getByText("Delete session…").click();
     await eventually(async () =>
       assert.deepEqual(await messages(), [refusal, refusal]),
     );
     assert.ok(existsSync(takenFile));
+
+    await row(page, "After the clear").click();
+    await eventually(async () =>
+      assert.deepEqual(await messages(), [refusal, refusal, refusal]),
+    );
+    assert.equal((await hive.state()).tabs.length, 0);
+  });
+
+  test("go away from their own folder with Delete", async () => {
+    const { page } = hive;
+    await row(page, "Old cart").click({ button: "right" });
+    await page.getByText("Delete session…").click();
+    await eventually(async () => {
+      assert.equal(existsSync(oldCartFile), false);
+      assert.equal(await row(page, "Old cart").count(), 0);
+    });
   });
 
   test("open in their own folder", async () => {
@@ -135,5 +171,36 @@ describe("the sessions of sub folders", () => {
       assert.equal(await row(page, "Taken session").count(), 0),
     );
     await tab(page, "Shop cart").waitFor();
+  });
+
+  test("open from a reminder in the workspace where it was set, also when they are not on the list", async () => {
+    const { page } = hive;
+    const workspace = (await hive.state()).selectedFolder;
+    await page.getByLabel("Include subfolders").check();
+    await row(page, "Later order").waitFor();
+    await page.evaluate(
+      `window.__hive.setReminder("${LATER}", Date.now() - 1)`,
+    );
+    // Another Hive owns the folder of the session, but the reminder was set here. So it fires here.
+    const toast = page.locator(".toast", { hasText: "Later order" });
+    await toast.getByRole("button", { name: "Snooze 30 min" }).click();
+    await eventually(async () => {
+      const [reminder] = (await hive.state()).reminders;
+      assert.equal(reminder?.folder, shop);
+      assert.equal(reminder?.workspace, workspace);
+      assert.equal(reminder?.firedAt, undefined);
+    });
+    await page.getByLabel("Include subfolders").uncheck();
+    await eventually(async () =>
+      assert.equal(await row(page, "Later order").count(), 0),
+    );
+    await page.evaluate(
+      "window.__hive.openReminder(window.__hive.getState().reminders[0])",
+    );
+    await tab(page, "Later order").waitFor();
+    const state = await hive.state();
+    assert.equal(state.selectedFolder, workspace);
+    assert.equal(state.workspaceBlocked, null);
+    assert.equal(state.reminders.length, 0);
   });
 });

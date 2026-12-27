@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { projectDirectory } from "./paths.ts";
-import { scan } from "./sessions.ts";
+import { scan, subfolderDirectories } from "./sessions.ts";
 
 const line = (value: object): string => `${JSON.stringify(value)}\n`;
 
@@ -234,9 +234,11 @@ test("the sessions of sub folders are listed with their folder only when asked",
   const api = join(folder, "shop", "api");
   writeFileSync(join(directory, "own.jsonl"), "");
   add(api, "deep", join(api, "src"));
+  add(api, "deep-too");
   // The same project directory as `my-repo/shop/api`, but it is not below the workspace.
   add(`${folder}-shop-api`, "sibling");
   add(join(folder, "gone"), "gone", join(folder, "gone"), false);
+  add(`${folder}-other`, "other");
   writeFileSync(join(projectDirectory(api), "no-cwd.jsonl"), "");
 
   // Act
@@ -252,7 +254,28 @@ test("the sessions of sub folders are listed with their folder only when asked",
     on.sessions.map((session) => [session.id, session.folder]).sort(),
     [
       ["deep", api],
+      ["deep-too", api],
       ["own", undefined],
     ],
   );
+  assert.deepEqual(await subfolderDirectories(folder), [projectDirectory(api)]);
+});
+
+test("the folder of a long transcript is found at its end, and again after a change", async () => {
+  // Arrange
+  const { folder } = setup();
+  const shop = join(folder, "shop");
+  mkdirSync(shop);
+  mkdirSync(projectDirectory(shop));
+  const file = join(projectDirectory(shop), "long.jsonl");
+  const filler = line({ type: "user", text: "x".repeat(1000) }).repeat(400);
+  writeFileSync(file, filler);
+  utimesSync(file, 1000, 1000);
+  const listed = async () =>
+    (await scan(folder, [], true)).sessions.map((session) => session.folder);
+
+  // Act and assert
+  assert.deepEqual(await listed(), []);
+  writeFileSync(file, filler + line({ type: "user", cwd: shop }));
+  assert.deepEqual(await listed(), [shop]);
 });

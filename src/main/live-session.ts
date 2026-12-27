@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { SAFE_ID } from "./agents";
@@ -82,6 +83,44 @@ export async function liveSessionId(
     }
   }
   return best?.id ?? tabId;
+}
+
+/**
+ * The sessions that running processes moved to from one of the given ids, for example with /clear. A tab keeps its
+ * first id then. It reads without waiting, because the start of the app needs the answer at once.
+ */
+export function movedSessionIds(
+  tabIds: ReadonlySet<string>,
+  directory = join(claudeDirectory(), "sessions"),
+): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(directory);
+  } catch {
+    return [];
+  }
+  return names.flatMap((name) => {
+    if (!name.endsWith(".json")) {
+      return [];
+    }
+    try {
+      const json = JSON.parse(
+        readFileSync(join(directory, name), "utf8"),
+      ) as Json;
+      const former = Array.isArray(json.formerNames)
+        ? (json.formerNames as Json[]).map((entry) => entry?.sessionId)
+        : [];
+      return typeof json.sessionId === "string" &&
+        typeof json.pid === "number" &&
+        former.some((id) => typeof id === "string" && tabIds.has(id)) &&
+        alive(json.pid)
+        ? [json.sessionId]
+        : [];
+    } catch {
+      // A file that is being written or is not valid is skipped.
+      return [];
+    }
+  });
 }
 
 const HEAD_BYTES = 64 * 1024;

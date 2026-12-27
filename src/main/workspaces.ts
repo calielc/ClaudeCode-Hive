@@ -18,6 +18,7 @@ import type {
   WorkspaceOpenResult,
   WorkspaceSettings,
 } from "@shared/types";
+import { movedSessionIds } from "./live-session";
 import { hiveDirectory, projectDirectory } from "./paths";
 import {
   legacyPluginPaths,
@@ -540,7 +541,10 @@ function lockedByAnother(
   );
 }
 
-/** The ids of the sessions that have a tab in another Hive that still runs. */
+/**
+ * The ids of the sessions that have a tab in another Hive that still runs, with the sessions that the processes of
+ * those tabs moved to.
+ */
 export function sessionsOpenElsewhere(
   root = hiveDirectory(),
   pid = process.pid,
@@ -559,6 +563,9 @@ export function sessionsOpenElsewhere(
         }
       }
     }
+  }
+  for (const id of movedSessionIds(ids)) {
+    ids.add(id);
   }
   return ids;
 }

@@ -1,12 +1,7 @@
-import { readdir } from "node:fs/promises";
-import { join } from "node:path";
 import { Worker } from "node:worker_threads";
-import {
-  claudeDirectory,
-  maybeSubfolderProject,
-  projectDirectory,
-} from "./paths";
+import { projectDirectory } from "./paths";
 import workerPath from "./search.worker?modulePath";
+import { subfolderDirectories } from "./sessions";
 
 interface Reply {
   requestId: number;
@@ -30,7 +25,7 @@ function getWorker(): Worker {
 
 /**
  * Full text search over the transcripts of one folder, including what sub agents did. It runs in a worker thread.
- * With the sub folders, a result can belong to a folder with a similar name. The page shows listed sessions only.
+ * With the sub folders, it reads only the project folders that have a session on the list.
  */
 export async function searchSessions(
   folder: string,
@@ -39,13 +34,7 @@ export async function searchSessions(
 ): Promise<string[]> {
   const directories = [projectDirectory(folder)];
   if (includeSubfolders) {
-    const root = join(claudeDirectory(), "projects");
-    const names = await readdir(root).catch((): string[] => []);
-    directories.push(
-      ...names
-        .filter((name) => maybeSubfolderProject(folder, name))
-        .map((name) => join(root, name)),
-    );
+    directories.push(...(await subfolderDirectories(folder)));
   }
   return new Promise((resolve) => {
     counter += 1;

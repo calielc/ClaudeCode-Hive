@@ -6,6 +6,7 @@ import type {
   PtyExit,
   PtyMove,
   Reminder,
+  ReminderTarget,
   UpdateInfo,
   WorkspaceSettings,
 } from "@shared/types";
@@ -120,11 +121,7 @@ const api: HiveApi = {
     set: (reminder) => ipcRenderer.invoke("reminders:set", reminder),
     remove: (id) => ipcRenderer.invoke("reminders:remove", id),
     onChange: (listener) => listen<[Reminder[]]>("reminders:changed", listener),
-    onOpen: (listener) =>
-      listen<[Pick<Reminder, "id" | "folder" | "title">]>(
-        "reminders:open",
-        listener,
-      ),
+    onOpen: (listener) => listen<[ReminderTarget]>("reminders:open", listener),
   },
   update: {
     get: () => ipcRenderer.invoke("update:get"),
