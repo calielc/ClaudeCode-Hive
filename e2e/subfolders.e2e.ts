@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import {
@@ -19,6 +19,7 @@ const TAKEN = "66666666-6666-4666-8666-666666666666";
 describe("the sessions of sub folders", () => {
   let hive: Hive;
   let shop: string;
+  let takenFile: string;
 
   before(async () => {
     const fixture = createFixture();
@@ -33,6 +34,7 @@ describe("the sessions of sub folders", () => {
       ),
     };
     mkdirSync(below.projectDirectory);
+    takenFile = join(below.projectDirectory, `${TAKEN}.jsonl`);
     const common = {
       branch: "main",
       model: "claude-opus-5-5",
@@ -85,7 +87,7 @@ describe("the sessions of sub folders", () => {
     await search.fill("");
   });
 
-  test("do not open when another Hive has them open", async () => {
+  test("do not open or go away when another Hive has them open", async () => {
     const { app, page } = hive;
     await app.evaluate(({ dialog }) => {
       const seen = globalThis as unknown as { messages: string[] };
@@ -96,16 +98,22 @@ describe("the sessions of sub folders", () => {
         return Promise.resolve({ response: 0, checkboxChecked: false });
       }) as typeof dialog.showMessageBox;
     });
+    const messages = () =>
+      app.evaluate(
+        () => (globalThis as unknown as { messages: string[] }).messages,
+      );
+    const refusal = "This session is open in another Hive";
     await row(page, "Taken session").click();
-    await eventually(async () =>
-      assert.deepEqual(
-        await app.evaluate(
-          () => (globalThis as unknown as { messages: string[] }).messages,
-        ),
-        ["This session is open in another Hive"],
-      ),
-    );
+    await eventually(async () => assert.deepEqual(await messages(), [refusal]));
     assert.equal((await hive.state()).tabs.length, 0);
+
+    // The fake dialog answers "Delete", so only the refusal keeps the transcript.
+    await row(page, "Taken session").click({ button: "right" });
+    await page.getByText("Delete session…").click();
+    await eventually(async () =>
+      assert.deepEqual(await messages(), [refusal, refusal]),
+    );
+    assert.ok(existsSync(takenFile));
   });
 
   test("open in their own folder", async () => {

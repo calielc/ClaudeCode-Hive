@@ -510,6 +510,27 @@ function changeReminders(change: () => void): void {
   }
 }
 
+/** True when the session has a tab in another running Hive. It tells the user so. */
+async function refuseOpenElsewhere(
+  sender: Electron.WebContents,
+  id: string,
+  detail: string,
+): Promise<boolean> {
+  if (!sessionsOpenElsewhere().has(id)) {
+    return false;
+  }
+  const window = BrowserWindow.fromWebContents(sender);
+  const options = {
+    type: "info" as const,
+    message: "This session is open in another Hive",
+    detail,
+  };
+  await (window
+    ? dialog.showMessageBox(window, options)
+    : dialog.showMessageBox(options));
+  return true;
+}
+
 function registerIpc(): void {
   ipcMain.handle(
     "agents:list",
@@ -562,21 +583,15 @@ function registerIpc(): void {
       searchSessions(folder, text, includeSubfolders === true),
   );
   // Workspaces can show the same session when one includes its sub folders. Only one Hive can run it.
-  ipcMain.handle("sessions:canOpen", async (event, id: string) => {
-    if (!sessionsOpenElsewhere().has(id)) {
-      return true;
-    }
-    const window = BrowserWindow.fromWebContents(event.sender);
-    const options = {
-      type: "info" as const,
-      message: "This session is open in another Hive",
-      detail: "Close its tab there first, and then open it here.",
-    };
-    await (window
-      ? dialog.showMessageBox(window, options)
-      : dialog.showMessageBox(options));
-    return false;
-  });
+  ipcMain.handle(
+    "sessions:canOpen",
+    async (event, id: string) =>
+      !(await refuseOpenElsewhere(
+        event.sender,
+        id,
+        "Close its tab there first, and then open it here.",
+      )),
+  );
   ipcMain.on("app:home", (event) => {
     event.returnValue = homedir();
   });
@@ -689,6 +704,15 @@ function registerIpc(): void {
       }
       // The page only offers Delete for a closed session, but it can show another workspace than the one that owns the process.
       if (ptys.runningIds().includes(id)) {
+        return false;
+      }
+      if (
+        await refuseOpenElsewhere(
+          event.sender,
+          id,
+          "Close its tab there first, and then delete it here.",
+        )
+      ) {
         return false;
       }
       const window = BrowserWindow.fromWebContents(event.sender);
