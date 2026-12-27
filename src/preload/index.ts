@@ -42,8 +42,8 @@ const api: HiveApi = {
   search: (folder, text, includeSubfolders) =>
     ipcRenderer.invoke("sessions:search", folder, text, includeSubfolders),
   canOpenSession: (id) => ipcRenderer.invoke("sessions:canOpen", id),
-  setTemporary: (folder, id, title, temporary) =>
-    ipcRenderer.invoke("sessions:setTemporary", folder, id, title, temporary),
+  setTemporary: (folder, id, temporary) =>
+    ipcRenderer.invoke("sessions:setTemporary", folder, id, temporary),
   deleteSession: (folder, id, title) =>
     ipcRenderer.invoke("sessions:delete", folder, id, title),
   readUsage: () => ipcRenderer.invoke("usage:read"),

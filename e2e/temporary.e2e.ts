@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { eventually, type Hive, launchHive, workspaceFolder } from "./app";
 
-describe("keep a temporary session", () => {
+describe("change the kind of a session", () => {
   let hive: Hive;
 
   before(async () => {
@@ -14,7 +14,7 @@ describe("keep a temporary session", () => {
     await hive.close();
   });
 
-  test("Keep this session turns a temporary tab into a normal one and removes its mark", async () => {
+  test("Keep this session and Make temporary change the tab and its mark without a question", async () => {
     const { page } = hive;
     await page.evaluate("window.__hive.newTemporarySession()");
     const tab = page.locator(".tab.temporary");
@@ -36,8 +36,24 @@ describe("keep a temporary session", () => {
     );
     assert.equal(existsSync(mark), false);
 
-    // The menu now offers the other direction.
+    // The other direction: a dialog would block here, so the test counts the dialogs and cancels them.
+    await hive.app.evaluate(({ dialog }) => {
+      const state = globalThis as { dialogs?: number };
+      state.dialogs = 0;
+      dialog.showMessageBox = (() => {
+        state.dialogs = (state.dialogs ?? 0) + 1;
+        return Promise.resolve({ response: 1, checkboxChecked: false });
+      }) as typeof dialog.showMessageBox;
+    });
     await page.locator(".card").first().click({ button: "right" });
-    await page.getByRole("button", { name: "Make temporary…" }).waitFor();
+    await page.getByRole("button", { name: "Make temporary" }).click();
+    await page.locator(".tab.temporary").waitFor();
+    assert.equal(existsSync(mark), true);
+    assert.equal(
+      await hive.app.evaluate(
+        () => (globalThis as { dialogs?: number }).dialogs,
+      ),
+      0,
+    );
   });
 });

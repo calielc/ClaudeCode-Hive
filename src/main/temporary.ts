@@ -43,7 +43,7 @@ export function markTemporary(folder: string, id: string): boolean {
   return true;
 }
 
-/** Marks a session that already has a transcript, because the user asked for it. The caller must confirm first. */
+/** Marks a session that already has a transcript, because the user asked for it. */
 export function markExisting(folder: string, id: string): boolean {
   if (!UUID.test(id)) {
     return false;
