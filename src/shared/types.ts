@@ -263,13 +263,12 @@ export interface HiveApi {
   /** Marks a new session as temporary: Hive deletes its history when its process ends. */
   markTemporary(folder: string, id: string): void;
   /**
-   * Makes a session temporary or keeps it. Making an existing session temporary asks the user first.
+   * Makes a session temporary or keeps it, without a question to the user.
    * Gives true when the session now has the state that was asked for.
    */
   setTemporary(
     folder: string,
     id: string,
-    title: string,
     temporary: boolean,
   ): Promise<boolean>;
   setOpenTabs(tabs: OpenTabRef[]): void;

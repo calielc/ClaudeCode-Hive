@@ -217,7 +217,7 @@ export function ContextMenu() {
                 () => void setSessionTemporary(tab.id, !tab.temporary),
               )}
             >
-              {tab.temporary ? "Keep this session" : "Make temporary…"}
+              {tab.temporary ? "Keep this session" : "Make temporary"}
             </button>
             <button
               type="button"
