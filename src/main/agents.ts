@@ -130,7 +130,7 @@ const transcriptCache = new Map<
   { modified: number; entries: TranscriptEntry[] }
 >();
 
-/** Forgets the transcript of an agent, when no view shows it. */
+/** When no view shows an agent, this forgets its transcript. */
 export function releaseAgentTranscript(agentId: string): void {
   const name = `agent-${agentId.replace(/^agent-/, "")}.jsonl`;
   for (const file of transcriptCache.keys()) {

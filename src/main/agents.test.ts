@@ -134,6 +134,33 @@ test("a change to a transcript or to its meta file shows in the next list", asyn
   );
 });
 
+test("files that did not change are not read again", async () => {
+  // Arrange: new names of the same length, with the old file times, look like no change
+  const { folder, directory } = setup();
+  agent(directory, "agent-a", { description: "First" }, working);
+  const files = ["agent-a.jsonl", "agent-a.meta.json"].map((name) =>
+    join(directory, name),
+  );
+  const time = new Date(Date.now() - 5000);
+  const write = (model: string, description: string): void => {
+    writeFileSync(files[0] ?? "", working.replace("sonnet", model));
+    writeFileSync(files[1] ?? "", JSON.stringify({ description }));
+    for (const file of files) {
+      utimesSync(file, time, time);
+    }
+  };
+  write("sonnet", "First");
+  const [before] = await listAgents(folder, SESSION);
+
+  // Act
+  write("tennos", "Other");
+  const [after] = await listAgents(folder, SESSION);
+
+  // Assert
+  assert.equal(after?.description, "First");
+  assert.deepEqual(after, before);
+});
+
 test("the model is found when it is far from the end of a large transcript", async () => {
   const { folder, directory } = setup();
   const result = line({
@@ -154,13 +181,17 @@ test("the model is found when it is far from the end of a large transcript", asy
   assert.equal(big?.running, true);
 });
 
-test("a released transcript is read again", async () => {
+test("a released transcript is read again, and the others stay", async () => {
   const { folder, directory } = setup();
   writeFileSync(join(directory, "agent-r1.jsonl"), answered);
   const first = await readAgentTranscript(folder, SESSION, "r1");
   assert.equal(await readAgentTranscript(folder, SESSION, "r1"), first);
 
+  writeFileSync(join(directory, "agent-r2.jsonl"), answered);
+  const other = await readAgentTranscript(folder, SESSION, "r2");
+
   releaseAgentTranscript("agent-r1");
+  assert.equal(await readAgentTranscript(folder, SESSION, "r2"), other);
   const second = await readAgentTranscript(folder, SESSION, "r1");
   assert.notEqual(second, first);
   assert.deepEqual(second, first);

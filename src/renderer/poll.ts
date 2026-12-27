@@ -15,11 +15,15 @@ export function startPolling<T>(
     }
     busy = true;
     void load()
-      .then((value) => {
-        if (alive) {
-          onValue(value);
-        }
-      })
+      .then(
+        (value) => {
+          if (alive) {
+            onValue(value);
+          }
+        },
+        // After a failed load the last value stays, and the next turn tries again.
+        () => undefined,
+      )
       .finally(() => {
         busy = false;
       });
