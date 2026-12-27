@@ -1,6 +1,6 @@
 # Hive: tech stack and architecture
 
-This file describes how Hive is built, how to run and test it, and why. `docs/FEATURES.md` describes the product side. `CLAUDE.md` has the working rules for agents. The text matches the code at commit `785e2b4`.
+This file describes how Hive is built, how to run and test it, and why. `docs/FEATURES.md` describes the product side. `CLAUDE.md` has the working rules for agents.
 
 ## 1. Stack
 
@@ -15,7 +15,7 @@ This file describes how Hive is built, how to run and test it, and why. `docs/FE
 - Git hook: Husky 9, with the pre-commit hook of section 11.1.
 - Tests: `node:test`, run with `tsx`. Coverage: `c8`. The end-to-end tests drive the real app with `playwright-core`.
 
-All direct packages had the latest version on 2026-11-18. The `overrides` entry in `package.json` forces `minimatch` to 11.0.1 or later. This fixes its advisory.
+Dependabot keeps the direct packages at their latest versions (section 13). The `overrides` entry in `package.json` forces newer versions of some packages that the build tools bring in: `minimatch`, `tar`, `plist`, `semver`, `node-gyp`, and the `glob` of `test-exclude`. This clears their `npm audit` findings.
 
 ## 2. Processes
 
@@ -70,7 +70,7 @@ All direct packages had the latest version on 2026-11-18. The `overrides` entry 
 - `scripts/make-icon.cjs`: draws `build/icon.png`. Run it with `npx electron scripts/make-icon.cjs`.
 - `scripts/next-version.ts`, `git-version.ts` and `release-version.ts`: the rules for the version of a release, the reading of git, and the command that the release workflow runs. `scripts/dist.ts` builds a local installer with a draft version. See section 14.
 - `biome.json`, `.editorconfig`, `.gitattributes` and `.husky/pre-commit`: the lint and the style, the line endings and the commit hook. See section 11.1.
-- `.github/`: the workflows `ci.yml`, `audit.yml`, `release.yml`, `installers.yml`, `pr-title.yml` and `pii-scan.yml`, and the files `CODEOWNERS`, `dependabot.yml` and `.gitleaks.toml`. See section 13.
+- `.github/`: the workflows `ci.yml`, `audit.yml`, `release.yml`, `installers.yml`, `pr-title.yml`, `pii-scan.yml` and `dependabot-automerge.yml`, and the files `CODEOWNERS` and `dependabot.yml`. The rules of the PII scan are in `.gitleaks.toml` in the root. See section 13.
 - `scripts/brand-electron.cjs`: gives the dev `Electron.app` the name and the icon of Hive. `npm run dev` runs it first.
 
 ## 4. Data sources and formats
@@ -192,13 +192,13 @@ The scripts run with the real `node` that the login shell finds. Without Node, t
 
 ### 12.3 End-to-end tests
 
-The tests in `e2e/` start the built app (`out/main/index.js`) with Playwright and use it like a user. They click, type and press keys, and they read the page. There is one file for each area: the left panel, the tabs and panes, the agents, and the keyboard and menus.
+The tests in `e2e/` start the built app (`out/main/index.js`) with Playwright and use it like a user. They click, type and press keys, and they read the page. There is one file for each area, for example `tabs.e2e.ts`, `agents.e2e.ts`, `workspaces.e2e.ts` and `reminders.e2e.ts`.
 
 - Each test file starts its own copy of Hive with a fresh fixture. The fixture is a throw-away home folder with four fake sessions, and it can hold fake agents. The run sets `HOME`, `USERPROFILE` and `CLAUDE_CONFIG_DIR` to this folder, and it uses its own `--user-data-dir`. A test never touches your real sessions and never disturbs a Hive that runs at the same time.
 - `fake-claude.cjs` replaces `claude` through `HIVE_PTY_COMMAND`. It prints `HIVE-E2E-READY` and echoes each input, so a test can see what the terminal sends. It prints its arguments after the marker. The argument `raw` puts the terminal in raw mode, so each key arrives at once, like at the prompt of Claude Code.
 - The tests read the state of the page with `window.__hive`. This needs `HIVE_DEBUG=1`, which the launcher sets.
 - Use `eventually()` from `e2e/app.ts` for anything that changes after a delay, such as the list of agents, which refreshes every 2 seconds. Do not use fixed sleeps.
-- The files run one at a time. Each file starts and closes its own app, and a run takes about 10 seconds on a developer machine.
+- The files run one at a time. Each file starts and closes its own app.
 - A test has 120 seconds (`--test-timeout`). `close()` in `e2e/app.ts` ends the process of the app by force when the app does not close within 15 seconds, and the CI job has 20 minutes. A hang then fails the run and does not block it.
 - On Linux, the tests need a screen. Run them with `xvfb-run`. The launcher adds `--no-sandbox` on Linux.
 - The path of the repository must not contain a space, because the fake command is part of a shell command line.
@@ -215,8 +215,10 @@ The tests in `e2e/` start the built app (`out/main/index.js`) with Playwright an
 
 - `.github/workflows/ci.yml` runs on each push to `main` and on each pull request. The job "Typecheck, test and build" runs `npm ci`, `npm run typecheck`, `npm run lint`, the unit tests and `npm run build` on Ubuntu and on Windows. On Ubuntu the unit tests run with coverage (`npm run test:coverage`): a drop under the thresholds fails the job, a table goes to the job summary (`scripts/coverage-summary.ts`) and the folder `coverage` stays as an artifact for 14 days. Windows runs `npm test`. The install skips the Electron binary, because these steps do not need it. The job "End-to-end tests" runs `npm run test:e2e` on both systems, with the Electron binary and, on Linux, with `xvfb-run`.
 - `.github/workflows/audit.yml` runs `npm audit`. It runs when `package.json` or `package-lock.json` changes, and every Monday at 05:00 UTC. A finding of high severity or more in the packages that ship in the app fails the run. A finding in the build tools only gives a warning, because a fix does not always exist.
-- `.github/dependabot.yml` configures Dependabot. Each week it opens pull requests for the npm packages and the GitHub Actions. The minor and patch updates of npm come in one grouped pull request, and each major update gets its own. The titles start with `chore(deps):`, so they pass the title check and give a patch release. Dependabot security alerts and security updates are on. No update merges on its own: the owner checks each one, and tests a major update of `electron`, `node-pty`, `electron-builder` or `@xterm/xterm` by hand first.
-- Two rulesets protect the branch `main`. "Protect main" has no bypass. A change reaches `main` only through a squash-merged pull request, with a linear history and every review thread resolved. The required checks must pass: the four CI jobs ("Typecheck, test and build" and "End-to-end tests", each on Ubuntu and on Windows) and `title`. The branch must contain the current `main` (the "strict" setting), so the checks run on the result of the merge. No one can force-push to `main` or delete it.
+- `.github/dependabot.yml` configures Dependabot. Each week it opens pull requests for the npm packages and the GitHub Actions. The minor and patch updates of npm come in one grouped pull request, and each major update gets its own. The titles start with `chore(deps):`, so they pass the title check and give a patch release. Dependabot security alerts and security updates are on. The owner checks each major update, and tests a major update of `electron`, `node-pty`, `electron-builder` or `@xterm/xterm` by hand first.
+- `.github/workflows/dependabot-automerge.yml` turns on auto-merge for each Dependabot pull request that is not a major update. The pull request then merges by itself when the required checks pass. The workflow uses the secret `AUTOMERGE_TOKEN`, a token of the owner, because the token of the workflow cannot bypass the review rule.
+- `.github/workflows/pii-scan.yml` runs Gitleaks on each pull request and on each push to `main`, in the job `pii`. A secret or personal data in a commit blocks the merge.
+- Two rulesets protect the branch `main`. "Protect main" has no bypass. A change reaches `main` only through a squash-merged pull request, with a linear history and every review thread resolved. The required checks must pass: the four CI jobs ("Typecheck, test and build" and "End-to-end tests", each on Ubuntu and on Windows), `title` and `pii`. The branch must contain the current `main` (the "strict" setting), so the checks run on the result of the merge. No one can force-push to `main` or delete it.
 - "Require review" asks for the approval of the owner, whom the file `.github/CODEOWNERS` names. A new commit in the pull request removes the approval. The repository admin (the owner) can bypass this ruleset, in the mode "pull request" only, because GitHub does not let you approve your own pull request. The bypass skips only the approval, never the checks, and does not allow a push to `main`. The owner brings `main` into the pull request first (`gh pr update-branch <number>` or the button on the page), waits for the checks and then merges with `gh pr merge <number> --squash --admin`.
 - `.github/workflows/pr-title.yml` checks the title of each pull request, in the job `title`. The title must have the form `type: description` with a known type.
 - The steps of a change: make a branch, commit there (the pre-commit hook runs), push it, open a pull request with a title in the form `type: description`, wait for the checks, bring `main` into the branch and squash merge. The squash commit takes the title of the pull request as its message. The release workflow reads that message (section 14).
