@@ -1,0 +1,7 @@
+{
+  "name": "rimraf",
+  "version": "2.99.0",
+  "description": "The part of rimraf 2 that the package temp uses, made with node:fs",
+  "license": "MIT",
+  "main": "index.js"
+}
