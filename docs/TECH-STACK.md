@@ -17,6 +17,8 @@ This file describes how Hive is built, how to run and test it, and why. `docs/FE
 
 Dependabot keeps the direct packages at their latest versions (section 13). The `overrides` entry in `package.json` forces newer versions of some packages that the build tools bring in: `minimatch`, `tar`, `plist`, `semver`, `node-gyp`, and the `glob` of `test-exclude`. This clears their `npm audit` findings.
 
+More `overrides` stop the deprecation warnings of the install: `@electron/asar`, `global-agent`, `lodash.isequal` and `rimraf`. `lodash.isequal` points to `fast-deep-equal`, which `electron-updater` uses in the app. `rimraf` points to `scripts/shims/rimraf`, a small replacement made with `node:fs` for the package `temp`. Remove an override when the parent package no longer brings in the old version.
+
 ## 2. Processes
 
 - The main process (`src/main`) owns the Claude processes. It reads the session files, searches, watches the status files and shows notifications. It also creates windows and installs the hooks.
