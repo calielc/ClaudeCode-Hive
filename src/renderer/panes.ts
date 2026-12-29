@@ -1,13 +1,22 @@
 /** The names single, sideBySide, stacked and grid stay as they are, because Hive saves them. */
 export type LayoutMode =
-  "single" | "sideBySide" | "stacked" | "grid" | "grid3" | "grid4";
+  | "single"
+  | "sideBySide"
+  | "stacked"
+  | "grid"
+  | "grid2x3"
+  | "grid3"
+  | "grid3x4"
+  | "grid4";
 
 export const CAPACITY: Record<LayoutMode, number> = {
   single: 1,
   sideBySide: 2,
   stacked: 2,
   grid: 4,
+  grid2x3: 6,
   grid3: 9,
+  grid3x4: 12,
   grid4: 16,
 };
 export const MAX_PANES = 16;

@@ -255,6 +255,18 @@ test("the 3x3 and 4x4 layouts hold 9 and 16 panes and fill them in tab order", (
   assert.equal(back.activePane, 0);
 });
 
+test("the 2x3 and 3x4 layouts hold 6 and 12 panes and fill them in tab order", () => {
+  const ids = Array.from({ length: 14 }, (_, index) => `t${index}`);
+  const six = setLayout(withTabs("single", ...ids), "grid2x3");
+  assert.deepEqual(visible(six), ids.slice(0, 6));
+  const twelve = setLayout(six, "grid3x4");
+  assert.deepEqual(visible(twelve), ids.slice(0, 12));
+  const back = setLayout(selectPane(twelve, 9), "grid2x3");
+  assert.equal(visible(back).length, 6);
+  assert.equal(back.activePane, 0);
+  assert.equal(visible(back)[0], "t9");
+});
+
 test("renameTab keeps a tab in its place under a new id", () => {
   let state = initialPaneState("sideBySide");
   state = addTab(state, "a");
