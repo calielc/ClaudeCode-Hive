@@ -41,7 +41,9 @@ const LAYOUTS: {
   { mode: "sideBySide", title: "Side by side (1×2)", rows: 1, columns: 2 },
   { mode: "stacked", title: "Stacked (2×1)", rows: 2, columns: 1 },
   { mode: "grid", title: "Grid (2×2)", rows: 2, columns: 2 },
+  { mode: "grid2x3", title: "Grid (2×3)", rows: 2, columns: 3 },
   { mode: "grid3", title: "Grid (3×3)", rows: 3, columns: 3 },
+  { mode: "grid3x4", title: "Grid (3×4)", rows: 3, columns: 4 },
   { mode: "grid4", title: "Grid (4×4)", rows: 4, columns: 4 },
 ];
 
@@ -139,7 +141,14 @@ function LayoutMenu() {
 }
 
 /** The layouts that are an even grid of this size, without draggable dividers. */
-const EVEN_GRID: Partial<Record<LayoutMode, number>> = { grid3: 3, grid4: 4 };
+const EVEN_GRID: Partial<
+  Record<LayoutMode, { rows: number; columns: number }>
+> = {
+  grid2x3: { rows: 2, columns: 3 },
+  grid3: { rows: 3, columns: 3 },
+  grid3x4: { rows: 3, columns: 4 },
+  grid4: { rows: 4, columns: 4 },
+};
 
 /** The button starts a session. The chevron next to it offers the other kind: a temporary session. */
 function NewSessionButton() {
@@ -539,7 +548,7 @@ export function PaneLayout() {
   const splitX = useStore((state) => state.splitX);
   const splitY = useStore((state) => state.splitY);
   const container = useRef<HTMLDivElement>(null);
-  const evenSize = EVEN_GRID[layout];
+  const even = EVEN_GRID[layout];
   const columns = `${splitX}fr 4px ${1 - splitX}fr`;
   const rows = `${splitY}fr 4px ${1 - splitY}fr`;
   const cell = (row: number, column: number): React.CSSProperties => ({
@@ -552,10 +561,10 @@ export function PaneLayout() {
       className="panes"
       ref={container}
       style={
-        evenSize
+        even
           ? {
-              gridTemplateColumns: `repeat(${evenSize}, minmax(0, 1fr))`,
-              gridTemplateRows: `repeat(${evenSize}, minmax(0, 1fr))`,
+              gridTemplateColumns: `repeat(${even.columns}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${even.rows}, minmax(0, 1fr))`,
             }
           : layout === "single"
             ? { gridTemplateColumns: "1fr", gridTemplateRows: "1fr" }
@@ -593,8 +602,8 @@ export function PaneLayout() {
           </div>
         </>
       )}
-      {evenSize !== undefined &&
-        Array.from({ length: evenSize * evenSize }, (_, index) => (
+      {even !== undefined &&
+        Array.from({ length: CAPACITY[layout] }, (_, index) => (
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: The cells are fixed positions and never reorder.
             key={index}

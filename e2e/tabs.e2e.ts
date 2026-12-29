@@ -155,6 +155,33 @@ describe("sessions, tabs and panes", () => {
     );
   });
 
+  test("the 2x3 and 3x4 layouts have their rows and columns", async () => {
+    const { page } = hive;
+    for (const [title, rows, columns] of [
+      ["Grid (2×3)", 2, 3],
+      ["Grid (3×4)", 3, 4],
+    ] as const) {
+      await page.locator(".layouts .layout-current").click();
+      await page.locator(`.layout-menu button[title="${title}"]`).click();
+      await eventually(async () => {
+        const boxes = await page.locator(".pane").evaluateAll((panes) =>
+          panes.map((pane) => {
+            const box = pane.getBoundingClientRect();
+            return { x: Math.round(box.x), y: Math.round(box.y) };
+          }),
+        );
+        assert.equal(boxes.length, rows * columns);
+        assert.equal(new Set(boxes.map((box) => box.x)).size, columns);
+        assert.equal(new Set(boxes.map((box) => box.y)).size, rows);
+      });
+    }
+    await page.locator(".layouts .layout-current").click();
+    await page.locator('.layout-menu button[title="Single pane"]').click();
+    await eventually(async () =>
+      assert.equal(await page.locator(".pane").count(), 1),
+    );
+  });
+
   test("starts a new session with the button and with the keyboard", async () => {
     const { page } = hive;
     await page.locator(".new-session").click();

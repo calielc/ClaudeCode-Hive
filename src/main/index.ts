@@ -975,7 +975,9 @@ const LAYOUT_ITEMS = [
   ["sideBySide", "Side by side (1×2)"],
   ["stacked", "Stacked (2×1)"],
   ["grid", "Grid (2×2)"],
+  ["grid2x3", "Grid (2×3)"],
   ["grid3", "Grid (3×3)"],
+  ["grid3x4", "Grid (3×4)"],
   ["grid4", "Grid (4×4)"],
 ] as const;
 
