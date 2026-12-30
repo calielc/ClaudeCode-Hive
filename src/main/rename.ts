@@ -1,7 +1,29 @@
-import { appendFileSync, readFileSync, statSync, utimesSync } from "node:fs";
+import {
+  appendFileSync,
+  closeSync,
+  openSync,
+  readSync,
+  statSync,
+  utimesSync,
+} from "node:fs";
 import { join } from "node:path";
 import { SAFE_ID } from "./agents";
 import { projectDirectory } from "./paths";
+
+/** True when the file has text and its last line has no line end. It reads one byte, because a transcript can be large. */
+function lacksLineEnd(file: string, size: number): boolean {
+  if (size === 0) {
+    return false;
+  }
+  const last = Buffer.alloc(1);
+  const handle = openSync(file, "r");
+  try {
+    readSync(handle, last, 0, 1, size - 1);
+  } finally {
+    closeSync(handle);
+  }
+  return last.toString("latin1") !== "\n";
+}
 
 /**
  * Names a session that has no running process. It adds the two records that `/rename` of Claude Code writes, so
@@ -17,11 +39,11 @@ export function renameTranscript(
     return false;
   }
   const file = join(projectDirectory(folder), `${id}.jsonl`);
-  let text: string;
-  let times: { atime: Date; mtime: Date };
+  let start: string;
+  let times: { atime: Date; mtime: Date; size: number };
   try {
     times = statSync(file);
-    text = readFileSync(file, "utf8");
+    start = lacksLineEnd(file, times.size) ? "\n" : "";
   } catch {
     return false;
   }
@@ -29,7 +51,6 @@ export function renameTranscript(
     { type: "custom-title", customTitle: name, sessionId: id },
     { type: "agent-name", agentName: name, sessionId: id },
   ];
-  const start = text && !text.endsWith("\n") ? "\n" : "";
   appendFileSync(
     file,
     `${start}${records.map((record) => JSON.stringify(record)).join("\n")}\n`,

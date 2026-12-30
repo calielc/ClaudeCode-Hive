@@ -86,7 +86,7 @@ export function ContextMenu() {
     };
   }, [menu]);
 
-  // A new menu starts without the field for a time.
+  // A new menu starts with its parts closed and a fresh time.
   useEffect(() => {
     setCustom(toLocalInput(Date.now() + 3_600_000));
     setCommands(false);
