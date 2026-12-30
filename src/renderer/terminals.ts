@@ -4,6 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { PtyExit } from "@shared/types";
 import { DEFAULT_FONT_SIZE } from "./font-size";
+import { showsEmptyPrompt } from "./prompt-screen";
 import { shortcutFor } from "./shortcuts";
 import { type TerminalTheme, toXtermTheme } from "./themes";
 
@@ -350,6 +351,12 @@ export function terminalText(id: string): string {
     lines.push(buffer.getLine(index)?.translateToString(true) ?? "");
   }
   return lines.join("\n").trim();
+}
+
+/** True when the screen of a session proves that nothing is typed in the prompt of Claude Code. */
+export function promptIsEmpty(id: string): boolean {
+  const entry = entries.get(id);
+  return entry ? showsEmptyPrompt(entry.term.buffer.active) : false;
 }
 
 /** Where a text is on the screen of a terminal, in window coordinates. Used by tests to click a link. */

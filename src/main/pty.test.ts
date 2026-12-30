@@ -372,6 +372,9 @@ test("a command is typed only into a running session with an empty prompt", {
   assert.equal(ptys.command("arrow", "/context"), "draft");
   assert.equal(ptys.command("panel", "/model opus"), "sent");
   assert.equal(ptys.command("panel", "/context"), "draft");
+  // An empty prompt on the screen settles the doubt.
+  assert.equal(ptys.command("panel", "/context", true), "sent");
+  assert.equal(ptys.command("arrow", "/context", true), "sent");
 
   for (const id of ["sent", "draft", "arrow", "panel"]) {
     ptys.kill(id);

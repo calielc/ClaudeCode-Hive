@@ -5,15 +5,16 @@ import {
   focusSelected,
   newSession,
   newTemporarySession,
+  sessionMenuEntries,
   setLayout,
   setTheme,
   startMainWindow,
   toggleSidebar,
 } from "./actions";
 import { drawBadge } from "./badge";
-import { ContextMenu } from "./components/ContextMenu";
 import { PaneLayout, TopBar } from "./components/Panes";
 import { PluginsDialog } from "./components/PluginsDialog";
+import { SessionDialog } from "./components/SessionDialog";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarSplitter } from "./components/SidebarSplitter";
 import { Toasts } from "./components/Toasts";
@@ -47,6 +48,12 @@ function MainView() {
     (state) =>
       state.openSessions.filter((session) => session.state === "waiting")
         .length,
+  );
+  // As a text, so the menu bar is built again only when an item changes.
+  const sessionMenu = useStore((state) =>
+    state.selectedTabId
+      ? JSON.stringify(sessionMenuEntries(state.selectedTabId))
+      : "[]",
   );
   const hasTabs = useStore((state) =>
     state.tabs.some((tab) => !state.detached.includes(tab.id)),
@@ -98,6 +105,11 @@ function MainView() {
     window.hive.setWaitingCount(waiting, waiting > 0 ? drawBadge(waiting) : "");
   }, [waiting]);
 
+  // The Session menu has the items of the selected session.
+  useEffect(() => {
+    window.hive.setSessionMenu(selectedTabId, JSON.parse(sessionMenu));
+  }, [selectedTabId, sessionMenu]);
+
   // The Layout menu marks the current layout.
   useEffect(() => {
     window.hive.setLayoutMenu(layout);
@@ -143,7 +155,7 @@ function MainView() {
           </div>
         )}
       </main>
-      <ContextMenu />
+      <SessionDialog />
       <PluginsDialog />
       <WorkspaceBlocked />
       <Toasts />

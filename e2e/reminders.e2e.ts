@@ -22,19 +22,21 @@ describe("reminders to come back to a session", () => {
   const reminders = async () => (await hive.state()).reminders;
   const callSeam = (page: Page, call: string): Promise<void> =>
     page.evaluate(call) as Promise<void>;
-  const openMenu = async (title: string) => {
-    await row(hive.page, title).click({ button: "right" });
-    await hive.page.locator(".menu").waitFor();
-    // The options of a reminder are a part of the menu. Its title changes when a reminder is set.
-    await hive.page
-      .locator(".menu-item", { hasText: /Set reminder|Reminder at/ })
-      .click();
+  /** Picks an option of the reminder submenu. Its title changes when a reminder is set. */
+  const pickReminder = async (title: string, option: string) => {
+    const labels = await hive.openMenu(() =>
+      row(hive.page, title).click({ button: "right" }),
+    );
+    const submenu = labels.find((label) =>
+      /^(Set reminder|Reminder at .+)$/.test(label),
+    );
+    assert.ok(submenu);
+    await hive.pickMenu(submenu, option);
   };
 
   test("a preset in the right-click menu of a closed session sets a reminder", async () => {
     const started = Date.now();
-    await openMenu("Write release notes");
-    await hive.page.getByRole("button", { name: "In 1 hour" }).click();
+    await pickReminder("Write release notes", "In 1 hour");
     await eventually(async () => assert.equal((await reminders()).length, 1));
     const [reminder] = await reminders();
     assert.equal(reminder?.id, IDS.plain);
@@ -51,7 +53,7 @@ describe("reminders to come back to a session", () => {
 
   test("a time of your own replaces the reminder, and Cancel removes it", async () => {
     const { page } = hive;
-    await openMenu("Write release notes");
+    await pickReminder("Write release notes", "Pick a time…");
     await page.getByLabel("Reminder time").fill("2099-01-01T09:00");
     await page.getByLabel("Reminder time").press("Enter");
     await eventually(async () =>
@@ -62,8 +64,7 @@ describe("reminders to come back to a session", () => {
     );
     assert.equal((await reminders()).length, 1);
 
-    await openMenu("Write release notes");
-    await page.getByRole("button", { name: "Cancel reminder" }).click();
+    await pickReminder("Write release notes", "Cancel reminder");
     await eventually(async () => assert.equal((await reminders()).length, 0));
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), []);
   });

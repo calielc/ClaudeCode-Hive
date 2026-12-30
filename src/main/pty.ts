@@ -251,19 +251,27 @@ export class PtyManager {
 
   /**
    * Types a command of Claude Code and Enter into a running session. It does nothing while the prompt can hold
-   * unsent text, because the command would join that text.
+   * unsent text, because the command would join that text. The keys alone often leave a doubt, for example after Escape
+   * or after a panel. `promptEmpty` says that the screen shows an empty prompt, which settles it.
    */
-  command(id: string, line: string): "sent" | "draft" | "stopped" {
+  command(
+    id: string,
+    line: string,
+    promptEmpty = false,
+  ): "sent" | "draft" | "stopped" {
     const running = this.running.get(id);
     if (!running) {
       return "stopped";
+    }
+    if (promptEmpty) {
+      running.line = emptyLine();
     }
     const { text, uncertain, mode } = running.line;
     if (text || uncertain || mode !== "text") {
       return "draft";
     }
     running.process.write(`${line}\r`);
-    // The next command must not press keys there. The next Enter of the user clears this.
+    // The next command must not press keys there. The next Enter of the user or an empty prompt on the screen clears this.
     if (PANEL_COMMAND.test(line)) {
       running.line = { ...running.line, uncertain: true };
     }

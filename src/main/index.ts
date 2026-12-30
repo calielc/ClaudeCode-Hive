@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import type {
   AppInit,
   GlobalSettings,
+  MenuEntry,
   OpenTabRef,
   PtyAttachOptions,
   Reminder,
@@ -48,6 +49,7 @@ import {
   workspaceLabel,
 } from "./instance";
 import { isSessionRunning, liveSessionId } from "./live-session";
+import { dotIcon, menuTemplate } from "./native-menu";
 import { hiveDirectory } from "./paths";
 import { checkPluginPaths } from "./plugin-dirs";
 import { PtyManager } from "./pty";
@@ -618,13 +620,41 @@ async function tell(
     : dialog.showMessageBox(options));
 }
 
+/** Opens the right-click menu of a session as a menu of the system. */
+function popupMenu(
+  sender: Electron.WebContents,
+  sessionId: string,
+  entries: MenuEntry[],
+  point: { x: number; y: number },
+): void {
+  const window = BrowserWindow.fromWebContents(sender);
+  if (!window) {
+    return;
+  }
+  const template = menuTemplate(
+    entries,
+    (action) => {
+      if (!sender.isDestroyed()) {
+        sender.send("menu:pick", sessionId, action);
+      }
+    },
+    tagIcon,
+  );
+  Menu.buildFromTemplate(template).popup({
+    window,
+    // The system takes whole pixels only.
+    x: Math.round(point.x),
+    y: Math.round(point.y),
+  });
+}
+
 /** Runs a command from the right-click menu of a session, such as a rename. */
 async function runCommand(
   sender: Electron.WebContents,
   folder: string,
   id: string,
   command: string,
-  name: string,
+  { name = "", promptEmpty }: { name?: string; promptEmpty: boolean },
 ): Promise<boolean> {
   const line = commandLine(command, name);
   if (!line) {
@@ -642,12 +672,12 @@ async function runCommand(
       );
       return false;
     }
-    const result = ptys.command(id, line);
+    const result = ptys.command(id, line, promptEmpty);
     if (result === "draft") {
       await tell(
         sender,
-        "The prompt can hold unsent text",
-        "Send it or clear it, press Enter once, and then run the command again.",
+        "Hive cannot type the command now",
+        "The prompt holds unsent text, or a panel is open. Send or clear the text, or close the panel. Then run the command again.",
       );
     }
     return result === "sent";
@@ -680,20 +710,24 @@ async function runCommand(
 }
 
 function registerIpc(): void {
+  ipcMain.on(
+    "menu:popup",
+    (
+      event,
+      sessionId: string,
+      entries: MenuEntry[],
+      point: { x: number; y: number },
+    ) => popupMenu(event.sender, sessionId, entries, point),
+  );
   ipcMain.handle(
     "sessions:command",
-    (event, folder: unknown, id: unknown, command: unknown, name: unknown) =>
-      typeof folder === "string" &&
-      typeof id === "string" &&
-      typeof command === "string"
-        ? runCommand(
-            event.sender,
-            folder,
-            id,
-            command,
-            typeof name === "string" ? name : "",
-          )
-        : false,
+    (
+      event,
+      folder: string,
+      id: string,
+      command: string,
+      options: { name?: string; promptEmpty: boolean },
+    ) => runCommand(event.sender, folder, id, command, options),
   );
   ipcMain.handle(
     "agents:list",
@@ -1078,7 +1112,42 @@ const menuState = {
   theme: "",
   layout: "single",
   workspaces: [] as string[],
+  /** The right-click menu of the selected session, which the Session menu shows too. */
+  session: null as { id: string; entries: MenuEntry[] } | null,
 };
+
+const dotIcons = new Map<string, Electron.NativeImage | undefined>();
+
+/** The dot of a color tag. The menu bar is built often, so each dot is drawn once. */
+function tagIcon(
+  color: string,
+  marked = false,
+): Electron.NativeImage | undefined {
+  const key = `${color}:${marked}`;
+  if (!dotIcons.has(key)) {
+    dotIcons.set(key, dotIcon(nativeImage, color, marked));
+  }
+  return dotIcons.get(key);
+}
+
+/** The Session menu of the menu bar: the same items as the right-click menu of the selected session. */
+function sessionSubmenu(): Electron.MenuItemConstructorOptions[] {
+  const { session } = menuState;
+  if (!session) {
+    return [{ label: "No session selected", enabled: false }];
+  }
+  return menuTemplate(
+    session.entries,
+    (action) => {
+      for (const window of mainWindows) {
+        // The menu bar of an undocked window has this menu too, and a dialog opens in the main window.
+        window.show();
+        window.webContents.send("menu:pick", session.id, action);
+      }
+    },
+    tagIcon,
+  );
+}
 
 /** Reads the visited workspaces again for the "Open Workspace in New Window" menu. Another Hive can have added one. */
 async function refreshWorkspaceMenu(): Promise<void> {
@@ -1177,35 +1246,37 @@ function buildMenu(): void {
       },
       { role: "editMenu" },
       { role: "viewMenu" },
+      { label: "Session", submenu: sessionSubmenu() },
       {
-        label: "Layout",
-        submenu: LAYOUT_ITEMS.map(([id, label]) => ({
-          label,
-          type: "radio" as const,
-          checked: id === menuState.layout,
-          click: () => {
-            for (const window of mainWindows) {
-              window.webContents.send("layout:set", id);
-            }
-          },
-        })),
-      },
-      {
-        label: "Theme",
-        submenu: themeNames.map((name) => ({
-          label: name,
-          type: "radio" as const,
-          checked: name === currentTheme,
-          click: () => {
-            for (const window of mainWindows) {
-              window.webContents.send("theme:set", name);
-            }
-          },
-        })),
-      },
-      {
-        label: "Plugins",
+        label: "Workspace",
         submenu: [
+          {
+            label: "Layout",
+            submenu: LAYOUT_ITEMS.map(([id, label]) => ({
+              label,
+              type: "radio" as const,
+              checked: id === menuState.layout,
+              click: () => {
+                for (const window of mainWindows) {
+                  window.webContents.send("layout:set", id);
+                }
+              },
+            })),
+          },
+          {
+            label: "Theme",
+            submenu: themeNames.map((name) => ({
+              label: name,
+              type: "radio" as const,
+              checked: name === currentTheme,
+              click: () => {
+                for (const window of mainWindows) {
+                  window.webContents.send("theme:set", name);
+                }
+              },
+            })),
+          },
+          { type: "separator" },
           {
             label: "Plugin Directories…",
             click: () => {
@@ -1230,6 +1301,13 @@ void app.whenReady().then(() => {
     menuState.theme = current;
     buildMenu();
   });
+  ipcMain.on(
+    "session:menu",
+    (_event, id: string | null, entries: MenuEntry[]) => {
+      menuState.session = id === null ? null : { id, entries };
+      buildMenu();
+    },
+  );
   ipcMain.on("layout:menu", (_event, layout: string) => {
     menuState.layout = layout;
     buildMenu();

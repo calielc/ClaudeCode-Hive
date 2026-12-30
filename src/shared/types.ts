@@ -1,5 +1,24 @@
 export type SessionState = "working" | "waiting" | "ready";
 
+/** One line of a menu of the system. The page describes the menu, and the main process shows it. */
+export type MenuEntry =
+  | { separator: true }
+  | {
+      label: string;
+      /** The name that comes back after a click. An entry without an action and without items is a note. */
+      action?: string;
+      /** The entries of a submenu. */
+      items?: MenuEntry[];
+      /** Set for an entry that can have a check mark. The menu then keeps a column for the marks. */
+      checked?: boolean;
+      /** The color of a dot before the label, as #rrggbb. */
+      color?: string;
+      /** Puts a tick in the dot. A check mark of the system would add an empty column before all dots. */
+      marked?: boolean;
+      /** A longer text. Only macOS shows it. */
+      hint?: string;
+    };
+
 export interface AgentInfo {
   id: string;
   description: string;
@@ -62,7 +81,15 @@ export interface TokenUse {
 }
 
 /** Extra facts for the cards of open sessions. */
+/** The model (an id or a name such as "Opus 5.6") and the effort that a session uses now, when they are known. */
+export interface SessionSettings {
+  model?: string;
+  effort?: string;
+}
+
 export interface SessionDetails {
+  /** Unlike `model`, this also shows a change that no reply has used yet. */
+  settings?: SessionSettings;
   model?: string;
   branch?: string;
   repo?: string;
@@ -264,6 +291,16 @@ export interface HiveApi {
   pickFolder(startIn?: string): Promise<string | null>;
   /** Marks a new session as temporary: Hive deletes its history when its process ends. */
   markTemporary(folder: string, id: string): void;
+  /** Opens a menu of the system for a session, at a point of the page. */
+  popupMenu(
+    sessionId: string,
+    entries: MenuEntry[],
+    point: { x: number; y: number },
+  ): void;
+  /** Puts the menu of the selected session in the Session menu of the menu bar. Null means that none is selected. */
+  setSessionMenu(sessionId: string | null, entries: MenuEntry[]): void;
+  /** Reports a click in the menu of `popupMenu` or in the Session menu. A menu that closes without a click reports nothing. */
+  onMenuPick(listener: (sessionId: string, action: string) => void): () => void;
   /**
    * Runs a command of Claude Code in a session. A session without a process can only get a new name. The main
    * process tells the user when it cannot run the command. Gives back true when it ran.
@@ -272,7 +309,12 @@ export interface HiveApi {
     folder: string,
     id: string,
     command: string,
-    name?: string,
+    options: {
+      /** The new name, for a rename. */
+      name?: string;
+      /** True when the screen proves that the prompt holds no text. The main process sees the keys only. */
+      promptEmpty: boolean;
+    },
   ): Promise<boolean>;
   /**
    * Makes a session temporary or keeps it, without a question to the user.

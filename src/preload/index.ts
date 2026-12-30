@@ -42,8 +42,11 @@ const api: HiveApi = {
   search: (folder, text, includeSubfolders) =>
     ipcRenderer.invoke("sessions:search", folder, text, includeSubfolders),
   canOpenSession: (id) => ipcRenderer.invoke("sessions:canOpen", id),
-  runCommand: (folder, id, command, name) =>
-    ipcRenderer.invoke("sessions:command", folder, id, command, name),
+  runCommand: (folder, id, command, options) =>
+    ipcRenderer.invoke("sessions:command", folder, id, command, options),
+  popupMenu: (sessionId, entries, point) =>
+    ipcRenderer.send("menu:popup", sessionId, entries, point),
+  onMenuPick: (listener) => listen<[string, string]>("menu:pick", listener),
   setTemporary: (folder, id, temporary) =>
     ipcRenderer.invoke("sessions:setTemporary", folder, id, temporary),
   deleteSession: (folder, id, title) =>
@@ -94,6 +97,8 @@ const api: HiveApi = {
   setThemeMenu: (names, current) =>
     ipcRenderer.send("theme:menu", names, current),
   onSetTheme: (listener) => listen<[string]>("theme:set", listener),
+  setSessionMenu: (sessionId, entries) =>
+    ipcRenderer.send("session:menu", sessionId, entries),
   setLayoutMenu: (layout) => ipcRenderer.send("layout:menu", layout),
   onSetLayout: (listener) => listen<[string]>("layout:set", listener),
   onNewSession: (listener) => listen<[boolean]>("menu:newSession", listener),

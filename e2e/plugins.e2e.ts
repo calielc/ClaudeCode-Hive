@@ -13,7 +13,7 @@ describe("the plugin settings dialog", () => {
   const openFromMenu = (): Promise<void> =>
     hive.app.evaluate(({ Menu }) => {
       const menu = Menu.getApplicationMenu()?.items.find(
-        (item) => item.label === "Plugins",
+        (item) => item.label === "Workspace",
       );
       menu?.submenu?.items
         .find((item) => item.label === "Plugin Directories…")

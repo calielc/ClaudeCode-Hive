@@ -355,15 +355,11 @@ hiveTest("the card menu Dock puts the tab back at its place", async (hive) => {
   await eventually(async () =>
     assert.equal(await tab(page, SEARCH).count(), 0),
   );
-  await card(page, SEARCH).click({ button: "right" });
-  const items = page.locator(".menu .menu-item");
-  await items.first().waitFor();
-  const texts = (await items.allTextContents()).join(" | ");
-  assert.match(texts, /Dock into the main window/);
-  assert.doesNotMatch(texts, /Undock/);
-  await page
-    .locator(".menu .menu-item", { hasText: "Dock into the main window" })
-    .click();
+  const labels = await hive.openMenu(() =>
+    card(page, SEARCH).click({ button: "right" }),
+  );
+  assert.ok(!labels.includes("Undock into its own window"));
+  await hive.pickMenu("Dock into the main window");
   await eventually(async () => {
     assert.deepEqual(await barTitles(page), [LOGIN, SEARCH, NOTES]);
     assert.deepEqual((await hive.state()).detached, []);
@@ -497,8 +493,8 @@ hiveTest(
     const { page, app } = hive;
     await undockTab(hive, SEARCH);
     await eventually(async () => assert.equal(app.windows().length, 2));
-    await card(page, SEARCH).click({ button: "right" });
-    await page.locator(".menu .menu-item", { hasText: "Close tab" }).click();
+    await hive.openMenu(() => card(page, SEARCH).click({ button: "right" }));
+    await hive.pickMenu("Close tab");
     await eventually(async () => {
       assert.equal(app.windows().length, 1);
       assert.equal(await card(page, SEARCH).count(), 0);
@@ -669,10 +665,10 @@ hiveTest(
     await eventually(async () =>
       assert.equal(await tab(hive.page, NOTES).count(), 0),
     );
-    await card(hive.page, NOTES).click({ button: "right" });
-    await hive.page
-      .locator(".menu .menu-item", { hasText: "Dock into the main window" })
-      .click();
+    await hive.openMenu(() =>
+      card(hive.page, NOTES).click({ button: "right" }),
+    );
+    await hive.pickMenu("Dock into the main window");
     await eventually(async () =>
       assert.deepEqual(await barTitles(hive.page), [LOGIN, SEARCH, NOTES]),
     );
