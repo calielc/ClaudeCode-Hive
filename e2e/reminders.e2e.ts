@@ -52,9 +52,8 @@ describe("reminders to come back to a session", () => {
   test("a time of your own replaces the reminder, and Cancel removes it", async () => {
     const { page } = hive;
     await openMenu("Write release notes");
-    await page.getByRole("button", { name: "Pick a time…" }).click();
     await page.getByLabel("Reminder time").fill("2099-01-01T09:00");
-    await page.getByRole("button", { name: "Set", exact: true }).click();
+    await page.getByLabel("Reminder time").press("Enter");
     await eventually(async () =>
       assert.equal(
         (await reminders())[0]?.at,

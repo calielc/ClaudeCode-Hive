@@ -32,7 +32,6 @@ describe("the Claude commands menu", () => {
   test("Rename on a tab types /rename into the session", async () => {
     await tab(hive.page, "Fix login flow").click({ button: "right" });
     await item("Claude commands").click();
-    await item("Rename…").click();
     await hive.page.getByLabel("Session name").fill("New name");
     await hive.page.getByLabel("Session name").press("Enter");
 
@@ -62,7 +61,6 @@ describe("the Claude commands menu", () => {
     await row(hive.page, "Write release notes").click({ button: "right" });
     await item("Claude commands").click();
     assert.equal(await item("Compact conversation").count(), 0);
-    await item("Rename…").click();
     await hive.page.getByLabel("Session name").fill("Better notes");
     await hive.page.getByLabel("Session name").press("Enter");
 

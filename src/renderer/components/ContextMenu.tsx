@@ -37,8 +37,8 @@ export function ContextMenu() {
       (item) => item.id === state.contextMenu?.sessionId && !item.firedAt,
     ),
   );
-  // The field for a time of your own, shown after "Pick a time…". Null while it is hidden.
-  const [custom, setCustom] = useState<string | null>(null);
+  // The time of your own. Each new menu suggests one hour from now.
+  const [custom, setCustom] = useState("");
 
   // The part "Claude commands": open or closed, the field for a new name and the second click of Clear.
   const [commands, setCommands] = useState(false);
@@ -88,7 +88,7 @@ export function ContextMenu() {
 
   // A new menu starts without the field for a time.
   useEffect(() => {
-    setCustom(null);
+    setCustom(toLocalInput(Date.now() + 3_600_000));
     setCommands(false);
     setReminding(false);
     setOption(null);
@@ -172,38 +172,33 @@ export function ContextMenu() {
                 {preset.label}
               </button>
             ))}
-            {custom === null ? (
+            <form
+              className="menu-custom"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const at = parseLocalInput(custom);
+                if (at !== null) {
+                  run(() => setReminder(menu.sessionId, at))();
+                }
+              }}
+            >
+              <input
+                type="datetime-local"
+                aria-label="Reminder time"
+                value={custom}
+                min={toLocalInput(Date.now())}
+                // biome-ignore lint/a11y/noAutofocus: The user just opened this part to set a time.
+                autoFocus
+                onChange={(event) => setCustom(event.target.value)}
+              />
               <button
-                type="button"
+                type="submit"
                 className="menu-item"
-                onClick={() => setCustom(toLocalInput(Date.now() + 3_600_000))}
+                disabled={parseLocalInput(custom) === null}
               >
-                Pick a time…
+                Set
               </button>
-            ) : (
-              <div className="menu-custom">
-                <input
-                  type="datetime-local"
-                  aria-label="Reminder time"
-                  value={custom}
-                  min={toLocalInput(Date.now())}
-                  onChange={(event) => setCustom(event.target.value)}
-                />
-                <button
-                  type="button"
-                  className="menu-item"
-                  disabled={parseLocalInput(custom) === null}
-                  onClick={run(() => {
-                    const at = parseLocalInput(custom);
-                    if (at !== null) {
-                      setReminder(menu.sessionId, at);
-                    }
-                  })}
-                >
-                  Set
-                </button>
-              </div>
-            )}
+            </form>
             {pending && (
               <button
                 type="button"
@@ -226,43 +221,37 @@ export function ContextMenu() {
         </button>
         {commands && (
           <div className="menu-sub">
-            {name === null ? (
+            <form
+              className="menu-custom"
+              onSubmit={(event) => {
+                event.preventDefault();
+                run(
+                  () =>
+                    void runSessionCommand(
+                      menu.sessionId,
+                      "rename",
+                      name ?? title,
+                    ),
+                )();
+              }}
+            >
+              <input
+                aria-label="Session name"
+                value={name ?? title}
+                maxLength={NAME_LIMIT}
+                // biome-ignore lint/a11y/noAutofocus: The user just opened this part to type a name.
+                autoFocus
+                onFocus={(event) => event.target.select()}
+                onChange={(event) => setName(event.target.value)}
+              />
               <button
-                type="button"
+                type="submit"
                 className="menu-item"
-                onClick={() => setName(title)}
+                disabled={!(name ?? title).trim()}
               >
-                Rename…
+                Rename
               </button>
-            ) : (
-              <form
-                className="menu-custom"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  run(
-                    () =>
-                      void runSessionCommand(menu.sessionId, "rename", name),
-                  )();
-                }}
-              >
-                <input
-                  aria-label="Session name"
-                  value={name}
-                  maxLength={NAME_LIMIT}
-                  // biome-ignore lint/a11y/noAutofocus: The user just asked for this field.
-                  autoFocus
-                  onFocus={(event) => event.target.select()}
-                  onChange={(event) => setName(event.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="menu-item"
-                  disabled={!name.trim()}
-                >
-                  Rename
-                </button>
-              </form>
-            )}
+            </form>
             {tab && (
               <button
                 type="button"
