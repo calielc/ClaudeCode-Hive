@@ -87,6 +87,7 @@ import {
   readWorkspaceSettings,
   releaseAll,
   releaseWorkspace,
+  renameFormerWorkspaces,
   saveGlobal,
   saveWorkspacePlugins,
   saveWorkspaceSettings,
@@ -1131,6 +1132,7 @@ function buildMenu(): void {
 }
 
 void app.whenReady().then(() => {
+  renameFormerWorkspaces();
   sweepTemporary();
   buildMenu();
   ipcMain.on("theme:menu", (_event, names: string[], current: string) => {

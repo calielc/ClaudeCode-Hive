@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -14,6 +15,7 @@ import { test } from "node:test";
 import { claudeDirectory, projectDirectory } from "./paths";
 import {
   acquireLock,
+  formerWorkspaceName,
   importLegacy,
   listWorkspaces,
   normalizeFolder,
@@ -26,6 +28,7 @@ import {
   releaseAll,
   releaseLock,
   releaseWorkspace,
+  renameFormerWorkspaces,
   restorableTabs,
   sanitizeSettings,
   saveGlobal,
@@ -57,12 +60,74 @@ const P_B = resolve("/p/b");
 
 const none = { running: new Set<string>(), undocked: new Set<string>() };
 
-test("a workspace name has the prefix, the folder name and a short hash of the path", () => {
+test("a workspace name has the prefix, a short hash of the path and the whole path", () => {
   const name = workspaceName("/work/my shop");
-  assert.match(name, /^workspace-my-shop-[0-9a-f]{6}$/);
+  assert.match(name, /^workspace-[0-9a-f]{6}-(?:[A-Z]-)?work-my-shop$/);
   assert.equal(workspaceName("/work/my shop/"), name);
   assert.notEqual(workspaceName("/other/my shop"), name);
-  assert.match(workspaceName("/"), /^workspace-root-[0-9a-f]{6}$/);
+  assert.match(workspaceName("/"), /^workspace-[0-9a-f]{6}-(?:root|[A-Z])$/);
+});
+
+test("two paths with the same readable part have different names, and a long path keeps its end", () => {
+  assert.notEqual(workspaceName("/code/diff"), workspaceName("/code-diff"));
+  const long = workspaceName(`/${"deep/".repeat(60)}shop`);
+  assert.match(long, /^workspace-[0-9a-f]{6}-.*-deep-shop$/);
+  assert.ok(long.length <= "workspace-".length + 100 + 7);
+});
+
+/** Saves a workspace and gives its folder the name of a former version. */
+function formerWorkspace(folder: string, root: string): string {
+  saveWorkspaceSettings(folder, { themeName: "Nord" }, root);
+  const former = join(root, formerWorkspaceName(folder));
+  renameSync(join(root, workspaceName(folder)), former);
+  return former;
+}
+
+test("a workspace folder with the former name gets the new name and keeps its data", () => {
+  // Arrange
+  const root = setup();
+  const former = formerWorkspace(ONE, root);
+
+  // Act and assert
+  assert.equal(workspaceDirectory(ONE, root), former);
+  assert.equal(readWorkspaceSettings(ONE, root).themeName, "Nord");
+  renameFormerWorkspaces(root);
+  assert.equal(existsSync(former), false);
+  assert.equal(workspaceDirectory(ONE, root), join(root, workspaceName(ONE)));
+  assert.equal(readWorkspaceSettings(ONE, root).themeName, "Nord");
+});
+
+test("a former workspace folder that another running Hive owns keeps its name and its lock", () => {
+  // Arrange
+  const root = setup();
+  const former = formerWorkspace(ONE, root);
+  writeFileSync(join(former, "lock"), JSON.stringify({ pid: 4242 }));
+
+  // Act and assert
+  renameFormerWorkspaces(root, process.pid, () => true);
+  assert.equal(workspaceDirectory(ONE, root), former);
+  assert.deepEqual(
+    acquireLock(ONE, root, process.pid, () => true),
+    {
+      ok: false,
+      pid: 4242,
+    },
+  );
+  renameFormerWorkspaces(root, process.pid, () => false);
+  assert.equal(existsSync(former), false);
+});
+
+test("a former workspace folder never replaces one that has the new name", () => {
+  // Arrange
+  const root = setup();
+  const former = formerWorkspace(ONE, root);
+  saveWorkspaceSettings(TWO, {}, root);
+  mkdirSync(join(root, workspaceName(ONE)));
+
+  // Act and assert
+  renameFormerWorkspaces(root);
+  assert.equal(existsSync(former), true);
+  assert.equal(workspaceDirectory(ONE, root), join(root, workspaceName(ONE)));
 });
 
 test("the folder of a workspace lists with the other workspaces and no other entry", () => {
