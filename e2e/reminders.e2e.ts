@@ -25,6 +25,10 @@ describe("reminders to come back to a session", () => {
   const openMenu = async (title: string) => {
     await row(hive.page, title).click({ button: "right" });
     await hive.page.locator(".menu").waitFor();
+    // The options of a reminder are a part of the menu. Its title changes when a reminder is set.
+    await hive.page
+      .locator(".menu-item", { hasText: /Set reminder|Reminder at/ })
+      .click();
   };
 
   test("a preset in the right-click menu of a closed session sets a reminder", async () => {
@@ -50,7 +54,7 @@ describe("reminders to come back to a session", () => {
     await openMenu("Write release notes");
     await page.getByRole("button", { name: "Pick a time…" }).click();
     await page.getByLabel("Reminder time").fill("2099-01-01T09:00");
-    await page.getByRole("button", { name: "Set reminder" }).click();
+    await page.getByRole("button", { name: "Set", exact: true }).click();
     await eventually(async () =>
       assert.equal(
         (await reminders())[0]?.at,

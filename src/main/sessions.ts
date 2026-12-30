@@ -320,6 +320,11 @@ async function details(
   return { ...base, agents: await runningAgents(join(directory, id)) };
 }
 
+/** Drops the cached name of a session. A rename that keeps the time of the file needs this. */
+export function forgetTitle(id: string): void {
+  titleCache.delete(id);
+}
+
 async function title(
   file: string,
   id: string,

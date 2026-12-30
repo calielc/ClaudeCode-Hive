@@ -31,6 +31,7 @@ import {
   Tray,
 } from "electron";
 import { autoUpdater } from "electron-updater";
+import { cleanName, commandLine } from "../shared/session-commands";
 import {
   listAgents,
   readAgentTranscript,
@@ -46,11 +47,12 @@ import {
   workspaceArgument,
   workspaceLabel,
 } from "./instance";
-import { liveSessionId } from "./live-session";
+import { isSessionRunning, liveSessionId } from "./live-session";
 import { hiveDirectory } from "./paths";
 import { checkPluginPaths } from "./plugin-dirs";
 import { PtyManager } from "./pty";
 import { isReminderInput, ReminderStore } from "./reminders";
+import { renameTranscript } from "./rename";
 import { searchSessions } from "./search";
 import {
   isInstalled,
@@ -59,7 +61,7 @@ import {
   type WindowsInstaller,
   windowsInstaller,
 } from "./self-update";
-import { scan } from "./sessions";
+import { forgetTitle, readStates, scan } from "./sessions";
 import { listShells, readShellOutput } from "./shells";
 import { readUsage, readWaitingInfo, StatusMonitor } from "./status";
 import {
@@ -604,7 +606,95 @@ async function refuseOpenElsewhere(
   return true;
 }
 
+async function tell(
+  sender: Electron.WebContents,
+  message: string,
+  detail: string,
+): Promise<void> {
+  const window = BrowserWindow.fromWebContents(sender);
+  const options = { type: "info" as const, message, detail };
+  await (window
+    ? dialog.showMessageBox(window, options)
+    : dialog.showMessageBox(options));
+}
+
+/** Runs a command from the right-click menu of a session, such as a rename. */
+async function runCommand(
+  sender: Electron.WebContents,
+  folder: string,
+  id: string,
+  command: string,
+  name: string,
+): Promise<boolean> {
+  const line = commandLine(command, name);
+  if (!line) {
+    return false;
+  }
+  if (ptys.runningIds().includes(id)) {
+    const states = await readStates();
+    const live = await liveSessionId(id);
+    // Typed keys answer a question of Claude Code, and the Enter accepts it.
+    if ((states.get(live) ?? states.get(id)) === "waiting") {
+      await tell(
+        sender,
+        "Claude is waiting for your answer",
+        "Answer it first, and then run the command again.",
+      );
+      return false;
+    }
+    const result = ptys.command(id, line);
+    if (result === "draft") {
+      await tell(
+        sender,
+        "The prompt can hold unsent text",
+        "Send it or clear it, press Enter once, and then run the command again.",
+      );
+    }
+    return result === "sent";
+  }
+  if (
+    command !== "rename" ||
+    (await refuseOpenElsewhere(sender, id, "Rename it there."))
+  ) {
+    return false;
+  }
+  // A running process writes its own name again, so the new one does not stay.
+  if (await isSessionRunning(id)) {
+    await tell(
+      sender,
+      "This session is running outside this window",
+      "Rename it there.",
+    );
+    return false;
+  }
+  if (!renameTranscript(folder, id, cleanName(name))) {
+    await tell(
+      sender,
+      "This session has no transcript yet",
+      "Send a first message, and then rename it.",
+    );
+    return false;
+  }
+  forgetTitle(id);
+  return true;
+}
+
 function registerIpc(): void {
+  ipcMain.handle(
+    "sessions:command",
+    (event, folder: unknown, id: unknown, command: unknown, name: unknown) =>
+      typeof folder === "string" &&
+      typeof id === "string" &&
+      typeof command === "string"
+        ? runCommand(
+            event.sender,
+            folder,
+            id,
+            command,
+            typeof name === "string" ? name : "",
+          )
+        : false,
+  );
   ipcMain.handle(
     "agents:list",
     async (_event, folder: string, sessionId: string) =>

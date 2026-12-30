@@ -5,6 +5,7 @@ import type {
   ReminderTarget,
   SessionInfo,
 } from "@shared/types";
+import { cleanName, type SessionCommandId } from "../shared/session-commands";
 import { clampFontSize } from "./font-size";
 import { branchTitle } from "./format";
 import {
@@ -222,6 +223,36 @@ export async function deleteSession(sessionId: string): Promise<void> {
     setState((current) => ({
       sessions: current.sessions.filter((item) => item.id !== sessionId),
     }));
+  }
+}
+
+/** Runs a command of Claude Code in a session, then reads the names again. */
+export async function runSessionCommand(
+  sessionId: string,
+  command: SessionCommandId,
+  name?: string,
+): Promise<void> {
+  const { tabs, sessions, selectedFolder } = getState();
+  const tab = tabs.find((item) => item.id === sessionId);
+  const info = sessions.find((item) => item.id === sessionId);
+  // The answer of the command shows in the terminal.
+  if (tab && command !== "rename") {
+    activateTab(sessionId);
+  }
+  const ran = await hive().runCommand(
+    tab?.folder ?? info?.folder ?? selectedFolder,
+    sessionId,
+    command,
+    name,
+  );
+  if (ran && command === "rename") {
+    // An undocked window keeps its own title.
+    if (getState().detached.includes(sessionId)) {
+      hive().windows.setTitle(sessionId, cleanName(name ?? ""));
+    }
+    // A running session writes the name a moment after the keys arrive.
+    void refresh();
+    setTimeout(() => void refresh(), 1000);
   }
 }
 

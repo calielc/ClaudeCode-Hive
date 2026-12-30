@@ -351,3 +351,29 @@ test("a branch process gets its id and its parent in the test command", {
     ptys.killAll();
   }
 });
+
+test("a command is typed only into a running session with an empty prompt", {
+  timeout: 40_000,
+}, async () => {
+  // Arrange
+  const { ptys, data, folder } = setup(FAKE);
+  const open = { folder, resume: true, cols: 80, rows: 24 };
+  for (const id of ["sent", "draft", "arrow", "panel"]) {
+    ptys.attach(id, open);
+    await until(() => has(data, id, READY), `${id} starts`);
+  }
+
+  // Act and assert
+  assert.equal(ptys.command("none", "/context"), "stopped");
+  assert.equal(ptys.command("sent", "/context"), "sent");
+  ptys.write("draft", "a");
+  assert.equal(ptys.command("draft", "/context"), "draft");
+  ptys.write("arrow", "\x1b[A");
+  assert.equal(ptys.command("arrow", "/context"), "draft");
+  assert.equal(ptys.command("panel", "/model opus"), "sent");
+  assert.equal(ptys.command("panel", "/context"), "draft");
+
+  for (const id of ["sent", "draft", "arrow", "panel"]) {
+    ptys.kill(id);
+  }
+});

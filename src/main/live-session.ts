@@ -85,6 +85,31 @@ export async function liveSessionId(
   return best?.id ?? tabId;
 }
 
+/** True when a running process of Claude Code holds this session now, in Hive or elsewhere. A former id does not count. */
+export async function isSessionRunning(
+  id: string,
+  directory = join(claudeDirectory(), "sessions"),
+): Promise<boolean> {
+  const names = await readdir(directory).catch((): string[] => []);
+  for (const name of names.filter((item) => item.endsWith(".json"))) {
+    try {
+      const json = JSON.parse(
+        await readFile(join(directory, name), "utf8"),
+      ) as Json;
+      if (
+        json.sessionId === id &&
+        typeof json.pid === "number" &&
+        alive(json.pid)
+      ) {
+        return true;
+      }
+    } catch {
+      // A file that is being written or is not valid is skipped.
+    }
+  }
+  return false;
+}
+
 /**
  * The sessions that running processes moved to from one of the given ids, for example with /clear. A tab keeps its
  * first id then. It reads without waiting, because the start of the app needs the answer at once.
