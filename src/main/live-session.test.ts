@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   branchMove,
   forkParent,
+  isSessionRunning,
   liveSessionId,
   movedSessionIds,
 } from "./live-session.ts";
@@ -184,4 +185,18 @@ test("a /clear, an open id and a missing transcript are not branches", async () 
     await branchMove(TAB, { ...options, transcripts: transcripts({}) }),
     undefined,
   );
+});
+
+test("a former id of a running process does not count as running", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hive-live-"));
+  writeFileSync(
+    join(root, "1.json"),
+    JSON.stringify({
+      pid: process.pid,
+      sessionId: "branch",
+      formerNames: [{ sessionId: "original" }],
+    }),
+  );
+  assert.equal(await isSessionRunning("branch", root), true);
+  assert.equal(await isSessionRunning("original", root), false);
 });

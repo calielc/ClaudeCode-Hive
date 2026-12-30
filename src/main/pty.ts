@@ -19,6 +19,9 @@ import { existingPluginDirs, pluginFlags } from "./plugin-dirs";
 import { withoutSessionMarkers } from "./pty-env";
 import { readWorkspacePlugins } from "./workspaces";
 
+/** A panel or a question opens after these, or (for /plan) a text can stay in the prompt. */
+const PANEL_COMMAND = /^\/(usage|export|plan|model)( |$)/;
+
 /**
  * node-pty starts every process through a small helper program. npm can install it without the execute
  * permission, and then every start fails with "posix_spawnp failed". Set the permission before the first start.
@@ -244,6 +247,27 @@ export class PtyManager {
       return;
     }
     running.process.write(data);
+  }
+
+  /**
+   * Types a command of Claude Code and Enter into a running session. It does nothing while the prompt can hold
+   * unsent text, because the command would join that text.
+   */
+  command(id: string, line: string): "sent" | "draft" | "stopped" {
+    const running = this.running.get(id);
+    if (!running) {
+      return "stopped";
+    }
+    const { text, uncertain, mode } = running.line;
+    if (text || uncertain || mode !== "text") {
+      return "draft";
+    }
+    running.process.write(`${line}\r`);
+    // The next command must not press keys there. The next Enter of the user clears this.
+    if (PANEL_COMMAND.test(line)) {
+      running.line = { ...running.line, uncertain: true };
+    }
+    return "sent";
   }
 
   /**

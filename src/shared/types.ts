@@ -265,6 +265,16 @@ export interface HiveApi {
   /** Marks a new session as temporary: Hive deletes its history when its process ends. */
   markTemporary(folder: string, id: string): void;
   /**
+   * Runs a command of Claude Code in a session. A session without a process can only get a new name. The main
+   * process tells the user when it cannot run the command. Gives back true when it ran.
+   */
+  runCommand(
+    folder: string,
+    id: string,
+    command: string,
+    name?: string,
+  ): Promise<boolean>;
+  /**
    * Makes a session temporary or keeps it, without a question to the user.
    * Gives true when the session now has the state that was asked for.
    */
