@@ -29,8 +29,10 @@ describe("change the kind of a session", () => {
     );
     await eventually(async () => assert.equal(existsSync(mark), true));
 
-    await page.locator(".card").first().click({ button: "right" });
-    await page.getByRole("button", { name: "Keep this session" }).click();
+    await hive.openMenu(() =>
+      page.locator(".card").first().click({ button: "right" }),
+    );
+    await hive.pickMenu("Keep this session");
     await eventually(async () =>
       assert.equal(await page.locator(".tab.temporary").count(), 0),
     );
@@ -45,8 +47,10 @@ describe("change the kind of a session", () => {
         return Promise.resolve({ response: 1, checkboxChecked: false });
       }) as typeof dialog.showMessageBox;
     });
-    await page.locator(".card").first().click({ button: "right" });
-    await page.getByRole("button", { name: "Make temporary" }).click();
+    await hive.openMenu(() =>
+      page.locator(".card").first().click({ button: "right" }),
+    );
+    await hive.pickMenu("Make temporary");
     await page.locator(".tab.temporary").waitFor();
     assert.equal(existsSync(mark), true);
     assert.equal(

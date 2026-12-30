@@ -89,9 +89,10 @@ describe("the /branch command", () => {
 
   test("the right-click menu has a Branch session item", async () => {
     const { page } = hive;
-    await tab(page, "Fix login flow").first().click({ button: "right" });
-    await page.locator(".menu-item", { hasText: "Claude commands" }).click();
-    await page.locator(".menu-item", { hasText: "Branch session" }).click();
+    await hive.openMenu(() =>
+      tab(page, "Fix login flow").first().click({ button: "right" }),
+    );
+    await hive.pickMenu("Claude commands", "Branch session");
 
     await eventually(async () =>
       assert.equal((await hive.state()).tabs.length, 4),

@@ -14,6 +14,7 @@ import {
   dropOnPane,
   newSession,
   newTemporarySession,
+  openSessionMenu,
   selectPane,
   setLayout,
   setSplit,
@@ -343,13 +344,7 @@ function TabBar() {
             }}
             onContextMenu={(event: MouseEvent) => {
               event.preventDefault();
-              setState({
-                contextMenu: {
-                  x: event.clientX,
-                  y: event.clientY,
-                  sessionId: tab.id,
-                },
-              });
+              openSessionMenu(tab.id, { x: event.clientX, y: event.clientY });
             }}
           >
             {layout !== "single" && pane >= 0 && pane < CAPACITY[layout] && (

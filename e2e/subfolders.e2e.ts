@@ -128,8 +128,10 @@ describe("the sessions of sub folders", () => {
     assert.equal((await hive.state()).tabs.length, 0);
 
     // Only the refusal keeps the transcript, because the fake dialog answers "Delete".
-    await row(page, "Taken session").click({ button: "right" });
-    await page.getByText("Delete session…").click();
+    await hive.openMenu(() =>
+      row(page, "Taken session").click({ button: "right" }),
+    );
+    await hive.pickMenu("Delete session…");
     await eventually(async () =>
       assert.deepEqual(await messages(), [refusal, refusal]),
     );
@@ -144,8 +146,8 @@ describe("the sessions of sub folders", () => {
 
   test("go away from their own folder with Delete", async () => {
     const { page } = hive;
-    await row(page, "Old cart").click({ button: "right" });
-    await page.getByText("Delete session…").click();
+    await hive.openMenu(() => row(page, "Old cart").click({ button: "right" }));
+    await hive.pickMenu("Delete session…");
     await eventually(async () => {
       assert.equal(existsSync(oldCartFile), false);
       assert.equal(await row(page, "Old cart").count(), 0);

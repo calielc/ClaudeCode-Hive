@@ -10,12 +10,13 @@ import {
   activateTab,
   installHooks,
   openSession,
+  openSessionMenu,
   setIncludeSubfolders,
   setQuery,
 } from "../actions";
 import { countdown, relativeAge, subfolderLabel } from "../format";
 import { formatReminder } from "../reminder-time";
-import { setState, useStore } from "../state";
+import { useStore } from "../state";
 import { tagColor } from "../themes";
 import { usageColor } from "../usage-color";
 import {
@@ -48,7 +49,7 @@ function startDrag(event: DragEvent, id: string): void {
 
 function openMenu(event: MouseEvent, sessionId: string): void {
   event.preventDefault();
-  setState({ contextMenu: { x: event.clientX, y: event.clientY, sessionId } });
+  openSessionMenu(sessionId, { x: event.clientX, y: event.clientY });
 }
 
 export function Sidebar() {
@@ -386,13 +387,7 @@ function SessionCard({ session, now }: { session: SessionInfo; now: number }) {
           onClick={(event) => {
             event.stopPropagation();
             const box = event.currentTarget.getBoundingClientRect();
-            setState({
-              contextMenu: {
-                x: box.left,
-                y: box.bottom + 2,
-                sessionId: session.id,
-              },
-            });
+            openSessionMenu(session.id, { x: box.left, y: box.bottom + 2 });
           }}
         >
           ⋯

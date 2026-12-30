@@ -1,4 +1,5 @@
 import type {
+  MenuEntry,
   OpenTabRef,
   PtyBranch,
   PtyMove,
@@ -24,6 +25,8 @@ import {
   setLayout as setLayoutState,
   show,
 } from "./panes";
+import { PRESETS } from "./reminder-time";
+import { sessionMenu } from "./session-menu";
 import { clampSidebarWidth, DEFAULT_SIDEBAR_WIDTH } from "./sidebar-width";
 import {
   flushSave,
@@ -40,6 +43,7 @@ import {
   focusEntry,
   getEntry,
   onProcessExit,
+  promptIsEmpty,
   renameEntry,
 } from "./terminals";
 import { themeNamed } from "./themes";
@@ -226,6 +230,88 @@ export async function deleteSession(sessionId: string): Promise<void> {
   }
 }
 
+/** The name of a session, open or closed. */
+export function sessionTitle(sessionId: string): string {
+  const { tabs, sessions } = getState();
+  return (
+    tabs.find((item) => item.id === sessionId)?.title ??
+    sessions.find((item) => item.id === sessionId)?.title ??
+    ""
+  );
+}
+
+/** The items of the right-click menu of a session. The Session menu shows them for the selected session. */
+export function sessionMenuEntries(sessionId: string): MenuEntry[] {
+  const { tabs, detached, tags, reminders, openSessions } = getState();
+  return sessionMenu(
+    {
+      tab: tabs.find((item) => item.id === sessionId),
+      detached: detached.includes(sessionId),
+      settings: openSessions.find((item) => item.id === sessionId)?.details
+        ?.settings,
+      tag: tags[sessionId],
+      reminderAt: reminders.find(
+        (item) => item.id === sessionId && !item.firedAt,
+      )?.at,
+    },
+    Date.now(),
+  );
+}
+
+/** Opens the right-click menu of a session, as a menu of the system. */
+export function openSessionMenu(
+  sessionId: string,
+  point: { x: number; y: number },
+): void {
+  hive().popupMenu(sessionId, sessionMenuEntries(sessionId), point);
+}
+
+export function closeSessionDialog(): void {
+  setState({ sessionDialog: null });
+  // The field of the dialog had the keyboard. The terminal gets it back after the field is gone.
+  setTimeout(focusSelected, 0);
+}
+
+/** Runs the action of a click in the right-click menu of a session. */
+function runMenuAction(sessionId: string, action: string): void {
+  const separator = action.indexOf(":");
+  const kind = separator < 0 ? action : action.slice(0, separator);
+  const value = separator < 0 ? "" : action.slice(separator + 1);
+  const tab = getState().tabs.find((item) => item.id === sessionId);
+  if (kind === "color") {
+    setTag([sessionId], value === "none" ? null : value);
+  } else if (kind === "rename") {
+    setState({ sessionDialog: { kind: "rename", sessionId } });
+  } else if (kind === "reminder") {
+    const preset = PRESETS.find((item) => item.id === value);
+    if (preset) {
+      setReminder(sessionId, preset.at(Date.now()));
+    } else if (value === "custom") {
+      setState({ sessionDialog: { kind: "reminder", sessionId } });
+    } else {
+      removeReminder(sessionId);
+    }
+  } else if (kind === "delete") {
+    void deleteSession(sessionId);
+  } else if (!tab) {
+    // The session closed while its menu was open. The other actions need its tab.
+  } else if (kind === "command") {
+    void runSessionCommand(sessionId, value as SessionCommandId);
+  } else if (kind === "branch") {
+    branchSession(sessionId);
+  } else if (kind === "go") {
+    activateTab(sessionId);
+  } else if (kind === "undock") {
+    undock(sessionId);
+  } else if (kind === "dock") {
+    dock(sessionId);
+  } else if (kind === "temporary") {
+    void setSessionTemporary(sessionId, !tab.temporary);
+  } else if (kind === "close") {
+    closeTab(sessionId);
+  }
+}
+
 /** Runs a command of Claude Code in a session, then reads the names again. */
 export async function runSessionCommand(
   sessionId: string,
@@ -243,7 +329,7 @@ export async function runSessionCommand(
     tab?.folder ?? info?.folder ?? selectedFolder,
     sessionId,
     command,
-    name,
+    { name, promptEmpty: promptIsEmpty(sessionId) },
   );
   if (ran && command === "rename") {
     // An undocked window keeps its own title.
@@ -753,6 +839,7 @@ export function startMainWindow(): void {
       closeTab(exit.id);
     }
   });
+  hive().onMenuPick(runMenuAction);
   hive().pty.onBranch(openBranch);
   hive().pty.onMoved(followBranch);
   hive().windows.onDockedBack((id) => {

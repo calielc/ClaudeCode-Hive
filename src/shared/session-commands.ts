@@ -27,11 +27,6 @@ export const SESSION_COMMANDS = [
     label: "Export conversation…",
     hint: "Saves the conversation as text",
   },
-  {
-    id: "clear",
-    label: "Clear conversation",
-    hint: "Starts an empty conversation. /resume gets the old one back",
-  },
 ] as const;
 
 /** The commands that take one of a few values. The menu shows each as a part with these options. */

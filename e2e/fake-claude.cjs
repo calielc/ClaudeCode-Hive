@@ -8,7 +8,26 @@ if (process.argv.length > 2) {
 if (process.argv.includes("raw") && process.stdin.isTTY) {
   process.stdin.setRawMode(true);
 }
+// The argument "prompt" draws the prompt of Claude Code under the output, with the last key in it when it is a letter.
+const drawsPrompt = process.argv.includes("prompt");
+const history = ["HIVE-E2E-READY"];
+function drawPrompt(text) {
+  const rule = "─".repeat(20);
+  const above = [...history, rule].join("\r\n");
+  const column = 3 + text.length;
+  process.stdout.write(
+    `\x1b[2J\x1b[H${above}\r\n❯ ${text}\r\n${rule}\x1b[1A\x1b[${column}G`,
+  );
+}
+if (drawsPrompt) {
+  drawPrompt("");
+}
 process.stdin.on("data", (chunk) => {
+  if (drawsPrompt) {
+    history.push(`echo:${JSON.stringify(String(chunk))}`);
+    drawPrompt(/^[a-z]$/.test(String(chunk)) ? String(chunk) : "");
+    return;
+  }
   process.stdout.write(`echo:${JSON.stringify(String(chunk))}\n`);
 });
 // A size change of the terminal shows as a line, so a test can see the size that the process has.

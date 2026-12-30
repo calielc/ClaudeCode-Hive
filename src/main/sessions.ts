@@ -21,6 +21,7 @@ import {
   repoPath,
   sessionStartFolder,
 } from "./paths";
+import { readSettings } from "./session-settings";
 
 const NEW_SESSION_TITLE = "New Session";
 const AGENT_STALE_MS = 15 * 60 * 1000;
@@ -206,6 +207,7 @@ async function readDetails(file: string): Promise<SessionDetails> {
   const found: SessionDetails = { agents: [] };
   const lines = await tailLines(file, TAIL_BYTES);
   found.tokens = readTokens(lines, (await stat(file)).size <= TAIL_BYTES);
+  found.settings = readSettings(lines);
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const json = parse(lines[index] ?? "");
     if (!json) {

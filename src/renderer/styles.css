@@ -1505,78 +1505,6 @@ button {
   background: var(--pane-bg);
 }
 
-/* Context menu */
-.menu-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-}
-
-.menu {
-  position: fixed;
-  min-width: 200px;
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
-  padding: 6px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-}
-
-.menu-sub {
-  padding-left: 10px;
-}
-
-.menu-label {
-  padding: 2px 6px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.swatches {
-  display: flex;
-  gap: 6px;
-  padding: 4px 6px 6px;
-}
-
-.swatch {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff;
-  border: 0;
-  border-radius: 50%;
-}
-
-.swatch.chosen {
-  box-shadow:
-    0 0 0 2px var(--bg-raised),
-    0 0 0 4px #fff;
-}
-
-.menu-item {
-  display: block;
-  width: 100%;
-  padding: 5px 8px;
-  text-align: left;
-  background: none;
-  border: 0;
-  border-radius: 5px;
-}
-
-.menu-item:hover {
-  background: var(--accent);
-}
-
-.menu-separator {
-  height: 1px;
-  margin: 5px 0;
-  background: var(--border);
-}
-
 /* Where a dragged tab will land */
 .tab.drop-before {
   box-shadow: -3px 0 0 var(--accent);
@@ -1743,28 +1671,26 @@ button {
   text-decoration: underline;
 }
 
-/* The reminder section of the right-click menu and the mark on a card or a row. */
-.menu-custom {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 2px 4px 4px;
+/* The dialogs for a new name and for the time of a reminder. */
+.session-dialog {
+  width: min(380px, 92vw);
 }
 
-.menu-custom input {
+.session-dialog input {
   height: 28px;
-  padding: 0 6px;
+  padding: 0 8px;
   color-scheme: dark;
-  background: var(--bg);
+  background: var(--bg-sunk);
   border: 1px solid var(--border);
   border-radius: 6px;
 }
 
-.menu-item:disabled {
-  opacity: 0.5;
-  cursor: default;
+.session-dialog input:focus {
+  border-color: var(--accent);
+  outline: none;
 }
 
+/* The mark of a reminder on a card or a row. */
 .reminder-mark {
   flex: none;
   font-size: 11px;
@@ -1821,8 +1747,4 @@ button {
   width: 28px;
   height: 28px;
   margin-left: auto;
-}
-
-.menu-item.danger {
-  color: var(--waiting);
 }

@@ -54,7 +54,17 @@ export interface Hive {
   state(): Promise<HiveState>;
   /** The text on the screen of the terminal of a session. */
   terminalText(id: string): Promise<string>;
+  /** Opens the right-click menu with `open` and gives back the labels of its first level. No real menu shows. */
+  openMenu(open: () => Promise<void>): Promise<string[]>;
+  /** Clicks an item in the menu that `openMenu` opened. The labels lead through the submenus. */
+  pickMenu(...path: string[]): Promise<void>;
   close(): Promise<void>;
+}
+
+/** What the tests keep in the main process of the app. */
+export interface MenuSeam {
+  lastMenu?: Electron.Menu;
+  realPopup?: Electron.Menu["popup"];
 }
 
 type HiveSeam = { getState(): HiveState; terminalText(id: string): string };
@@ -103,6 +113,14 @@ export async function launchHive(
   });
   const page = await app.firstWindow();
   await page.locator(".sidebar").waitFor();
+  // Playwright cannot click in a menu of the system. So the menu is kept and not shown, and a test clicks its items.
+  await app.evaluate(({ Menu }) => {
+    const seam = globalThis as unknown as MenuSeam;
+    seam.realPopup = Menu.prototype.popup;
+    Menu.prototype.popup = function () {
+      seam.lastMenu = this;
+    };
+  });
   return {
     app,
     page,
@@ -119,6 +137,37 @@ export async function launchHive(
           ),
         id,
       ),
+    openMenu: async (open) => {
+      await app.evaluate(() => {
+        (globalThis as unknown as MenuSeam).lastMenu = undefined;
+      });
+      await open();
+      let labels: string[] | undefined;
+      await eventually(async () => {
+        labels = await app.evaluate(() =>
+          (globalThis as unknown as MenuSeam).lastMenu?.items
+            .filter((item) => item.type !== "separator")
+            .map((item) => item.label),
+        );
+        if (!labels) {
+          throw new Error("The menu did not open.");
+        }
+      });
+      return labels ?? [];
+    },
+    pickMenu: (...path) =>
+      app.evaluate((_electron, labels) => {
+        let menu = (globalThis as unknown as MenuSeam).lastMenu;
+        let item: Electron.MenuItem | undefined;
+        for (const label of labels) {
+          item = menu?.items.find((entry) => entry.label === label);
+          if (!item?.enabled) {
+            throw new Error(`The menu has no item "${label}".`);
+          }
+          menu = item.submenu;
+        }
+        item?.click();
+      }, path),
     close: async () => {
       // A close that never ends would block the whole run. After a few seconds, the process is ended by force.
       // The timer must stop when the app has closed. A timer that runs on keeps the test process alive for its whole time.

@@ -5,6 +5,7 @@ import {
   eventually,
   type Hive,
   launchHive,
+  type MenuSeam,
   row,
   settleFocus,
   tab,
@@ -31,13 +32,31 @@ describe("the keyboard and the right-click menu", () => {
     assert.ok(labels?.includes("Open Workspace Settings Folder"));
   });
 
-  test("the Plugins menu has the dialog and no separate item for plugins.json", async () => {
-    const labels = await hive.app.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu()
-        ?.items.find((item) => item.label === "Plugins")
-        ?.submenu?.items.map((item) => item.label),
+  /** The labels of a menu of the menu bar. */
+  const menuBar = (name: string) =>
+    hive.app.evaluate(
+      ({ Menu }, label) =>
+        Menu.getApplicationMenu()
+          ?.items.find((item) => item.label === label)
+          ?.submenu?.items.filter((item) => item.type !== "separator")
+          .map((item) => item.label),
+      name,
     );
-    assert.deepEqual(labels, ["Plugin Directories…"]);
+
+  test("the Workspace menu has the layouts, the themes and the plugins, after the Session menu", async () => {
+    assert.deepEqual(await menuBar("Workspace"), [
+      "Layout",
+      "Theme",
+      "Plugin Directories…",
+    ]);
+    const names = await hive.app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.items.map((item) => item.label),
+    );
+    assert.equal(
+      names?.indexOf("Session"),
+      (names?.indexOf("Workspace") ?? 0) - 1,
+    );
+    assert.deepEqual(await menuBar("Session"), ["No session selected"]);
   });
 
   test("opens a session from the list with the keyboard", async () => {
@@ -160,14 +179,14 @@ describe("the keyboard and the right-click menu", () => {
 
   test("sets a color from the right-click menu and removes it again", async () => {
     const { page } = hive;
-    await row(page, "Refactor search").click({ button: "right" });
-    const menu = page.locator(".menu");
-    await menu.waitFor();
-    assert.equal(await menu.locator(".swatch").count(), 8);
-
-    await menu.locator(".swatch").nth(1).click();
+    const open = () =>
+      hive.openMenu(() =>
+        row(page, "Refactor search").click({ button: "right" }),
+      );
+    await open();
+    await hive.pickMenu("Color", "Orange");
     await eventually(async () =>
-      assert.ok((await hive.state()).tags[IDS.search], "the tag is saved"),
+      assert.equal((await hive.state()).tags[IDS.search], "orange"),
     );
     // The row gets a tint and a stripe in the color of the tag.
     await eventually(async () =>
@@ -177,10 +196,9 @@ describe("the keyboard and the right-click menu", () => {
         ).includes("box-shadow"),
       ),
     );
-    assert.equal(await page.locator(".menu").count(), 0);
 
-    await row(page, "Refactor search").click({ button: "right" });
-    await page.locator(".menu .menu-item", { hasText: "No colour" }).click();
+    await open();
+    await hive.pickMenu("Color", "No color");
     await eventually(async () =>
       assert.equal((await hive.state()).tags[IDS.search], undefined),
     );
@@ -188,36 +206,89 @@ describe("the keyboard and the right-click menu", () => {
 
   test("opens the same menu from the button in the title band of a card", async () => {
     const { page } = hive;
-    await card(page, "Fix login flow").locator(".card-menu").click();
-    const menu = page.locator(".menu");
-    await menu.waitFor();
-    assert.equal(await menu.locator(".swatch").count(), 8);
-    await page.keyboard.press("Escape");
-    await eventually(async () =>
-      assert.equal(await page.locator(".menu").count(), 0),
+    const labels = await hive.openMenu(() =>
+      card(page, "Fix login flow").locator(".card-menu").click(),
     );
-  });
-
-  test("closes the menu with Escape", async () => {
-    const { page } = hive;
-    await row(page, "Refactor search").click({ button: "right" });
-    await page.locator(".menu").waitFor();
-    await page.keyboard.press("Escape");
-    await eventually(async () =>
-      assert.equal(await page.locator(".menu").count(), 0),
-    );
+    assert.ok(labels.includes("Color"));
+    assert.ok(labels.includes("Close tab"));
   });
 
   test("offers go to tab, undock and close tab for an open session", async () => {
-    const { page } = hive;
-    await tab(page, "Fix login flow").click({ button: "right" });
-    const items = page.locator(".menu .menu-item");
-    await items.first().waitFor();
-    const texts = (await items.allTextContents()).join(" | ");
-    assert.match(texts, /Go to tab/);
-    assert.match(texts, /Undock/i);
-    assert.match(texts, /Close tab/);
-    await page.keyboard.press("Escape");
+    const labels = await hive.openMenu(() =>
+      tab(hive.page, "Fix login flow").click({ button: "right" }),
+    );
+    assert.deepEqual(labels, [
+      "Go to tab",
+      "Undock into its own window",
+      "Color",
+      "Set reminder",
+      "Claude commands",
+      "Make temporary",
+      "Close tab",
+    ]);
+  });
+
+  test("the Session menu has the items of the selected session and acts on it", async () => {
+    const labels = await hive.openMenu(() =>
+      tab(hive.page, "Fix login flow").click({ button: "right" }),
+    );
+    await tab(hive.page, "Fix login flow").click();
+    await eventually(async () =>
+      assert.deepEqual(await menuBar("Session"), labels),
+    );
+    const pickColor = (color: string) =>
+      hive.app.evaluate(
+        ({ Menu }, label) =>
+          Menu.getApplicationMenu()
+            ?.items.find((item) => item.label === "Session")
+            ?.submenu?.items.find((item) => item.label === "Color")
+            ?.submenu?.items.find((item) => item.label === label)
+            ?.click(),
+        color,
+      );
+    await pickColor("Teal");
+    await eventually(async () =>
+      assert.equal((await hive.state()).tags[IDS.login], "teal"),
+    );
+
+    // Another selected session gets the menu.
+    await tab(hive.page, "Write release notes").click();
+    await eventually(async () =>
+      assert.equal((await hive.state()).selectedTabId, IDS.plain),
+    );
+    await eventually(async () => {
+      await pickColor("Pink");
+      assert.equal((await hive.state()).tags[IDS.plain], "pink");
+    });
+    await tab(hive.page, "Fix login flow").click();
+  });
+
+  test("the system shows the menu", async () => {
+    await hive.openMenu(() =>
+      tab(hive.page, "Fix login flow").click({ button: "right" }),
+    );
+    // The real menu opens here, and it closes as soon as it reports that it shows.
+    const shown = await hive.app.evaluate(
+      ({ BrowserWindow }) =>
+        new Promise<boolean>((resolve) => {
+          const { lastMenu, realPopup } = globalThis as unknown as MenuSeam;
+          const window = BrowserWindow.getAllWindows()[0];
+          if (!lastMenu || !realPopup || !window) {
+            resolve(false);
+            return;
+          }
+          const timer = setTimeout(() => resolve(false), 10_000);
+          lastMenu.once("menu-will-show", () => {
+            setTimeout(() => lastMenu.closePopup(window), 200);
+          });
+          lastMenu.once("menu-will-close", () => {
+            clearTimeout(timer);
+            resolve(true);
+          });
+          realPopup.call(lastMenu, { window, x: 100, y: 100 });
+        }),
+    );
+    assert.equal(shown, true);
   });
 
   test("opens the search field with the keyboard shortcut", async () => {

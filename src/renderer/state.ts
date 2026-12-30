@@ -14,9 +14,8 @@ import { clampSidebarWidth } from "./sidebar-width";
 
 export type { Tab } from "./session-persist";
 
-export interface ContextMenuState {
-  x: number;
-  y: number;
+export interface SessionDialogState {
+  kind: "rename" | "reminder";
   sessionId: string;
 }
 
@@ -55,7 +54,8 @@ export interface State extends PaneState {
   agentViews: Record<string, string | null>;
   /** Where a dragged tab would land: before or after this tab. */
   tabDrop: { id: string; after: boolean } | null;
-  contextMenu: ContextMenuState | null;
+  /** The dialog for a new name or a time that the right-click menu of a session opened. */
+  sessionDialog: SessionDialogState | null;
   /** The reminders to come back to a session. The main process keeps them in a file. */
   reminders: Reminder[];
   /** Set when another running Hive owns the workspace that this one tried to open. Nothing saves meanwhile. */
@@ -113,7 +113,7 @@ export function createInitialState(): State {
     dropTarget: null,
     agentViews: {},
     tabDrop: null,
-    contextMenu: null,
+    sessionDialog: null,
     reminders: [],
     workspaceBlocked: open.ok ? null : { folder: open.folder, pid: open.pid },
   } as State;
