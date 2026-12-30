@@ -29,7 +29,7 @@ import {
 
 /**
  * Hive keeps what belongs to a folder that the user opens (a workspace) in its own folder, next to the other files of
- * Hive: `workspace-<name>-<hash>`. The areas are separate files, so a change in one never rewrites another. A lock
+ * Hive: `workspace-<hash>-<path>`. The areas are separate files, so a change in one never rewrites another. A lock
  * file says which running Hive owns the workspace, so two Hives never run the same sessions.
  */
 const PREFIX = "workspace-";
@@ -44,25 +44,74 @@ export function normalizeFolder(folder: string): string {
     : full;
 }
 
-/** `workspace-<folder name>-<6 characters of a hash of the full path>`. The hash keeps two folders with one name apart. */
-export function workspaceName(folder: string): string {
-  const path = normalizeFolder(folder);
+/** The longest path part in a name. The end of the path stays, because it says the most. */
+const MAX_SLUG = 100;
+
+/** Six characters of a hash of the full path. They keep two folders apart that give the same readable part. */
+function pathHash(path: string): string {
   // Windows ignores the case of a path, so the same folder must give the same hash.
   const same = process.platform === "win32" ? path.toLowerCase() : path;
-  const hash = createHash("sha1").update(same).digest("hex").slice(0, 6);
-  const slug =
-    basename(path)
-      .replace(/[^a-zA-Z0-9._-]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40) || "root";
-  return `${PREFIX}${slug}-${hash}`;
+  return createHash("sha1").update(same).digest("hex").slice(0, 6);
 }
 
+/** A text as a part of a file name: every group of other characters becomes one dash. */
+const slugOf = (text: string): string =>
+  text.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+
+/** `workspace-<hash>-<full path with dashes>`. The hash identifies the workspace, and the path is there to read. */
+export function workspaceName(folder: string): string {
+  const path = normalizeFolder(folder);
+  const slug = slugOf(path).slice(-MAX_SLUG).replace(/^-+/, "") || "root";
+  return `${PREFIX}${pathHash(path)}-${slug}`;
+}
+
+/** The name that former versions gave: only the last part of the path, and then the same hash. */
+export function formerWorkspaceName(folder: string): string {
+  const path = normalizeFolder(folder);
+  const slug = slugOf(basename(path)).slice(0, 40) || "root";
+  return `${PREFIX}${slug}-${pathHash(path)}`;
+}
+
+/** The folder of a workspace. A folder with the former name stays in use until `renameFormerWorkspaces` moves it. */
 export function workspaceDirectory(
   folder: string,
   root = hiveDirectory(),
 ): string {
-  return join(root, workspaceName(folder));
+  const directory = join(root, workspaceName(folder));
+  const former = join(root, formerWorkspaceName(folder));
+  return !existsSync(directory) && existsSync(former) ? former : directory;
+}
+
+/**
+ * Gives the workspace folders of former versions their new name. A folder that another running Hive owns keeps its
+ * name, and so does one that the system refuses to rename. The next start tries again.
+ */
+export function renameFormerWorkspaces(
+  root = hiveDirectory(),
+  pid = process.pid,
+  alive: (pid: number) => boolean = processAlive,
+): void {
+  for (const directory of workspaceDirectories(root)) {
+    const { folder } = sanitizeSettings(
+      readJson(join(directory, "settings.json")),
+    );
+    if (
+      folder === undefined ||
+      basename(directory) !== formerWorkspaceName(folder) ||
+      lockedByAnother(join(directory, "lock"), pid, alive)
+    ) {
+      continue;
+    }
+    const target = join(root, workspaceName(folder));
+    if (existsSync(target)) {
+      continue;
+    }
+    try {
+      renameSync(directory, target);
+    } catch {
+      // `workspaceDirectory` still finds the former name.
+    }
+  }
 }
 
 /** Every workspace folder of Hive, with the full path. */
