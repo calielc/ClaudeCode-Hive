@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
+  closeTab,
   cycleTabs,
   focusSearch,
   focusSelected,
@@ -22,7 +23,7 @@ import { UndockedView } from "./components/UndockedView";
 import { WorkspaceBlocked } from "./components/WorkspaceBlocked";
 import type { LayoutMode } from "./panes";
 import { shortcutFor } from "./shortcuts";
-import { useStore } from "./state";
+import { getState, useStore } from "./state";
 import { THEMES, themeNamed } from "./themes";
 
 export function App() {
@@ -86,6 +87,12 @@ function MainView() {
         focusSearch();
       } else if (action.type === "toggleSidebar") {
         toggleSidebar();
+      } else if (action.type === "closeTab") {
+        // Like the close button of the tab. The key does nothing when no tab is selected.
+        const selected = getState().selectedTabId;
+        if (selected) {
+          closeTab(selected);
+        }
       }
     };
     window.addEventListener("keydown", onKey, true);

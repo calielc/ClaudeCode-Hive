@@ -75,6 +75,30 @@ test("Ctrl+Shift+N starts a temporary session", () => {
   });
 });
 
+test("Ctrl+W closes the selected tab, as in Chrome", () => {
+  assert.deepEqual(shortcutFor(press("w", { ctrlKey: true })), {
+    type: "closeTab",
+  });
+  assert.deepEqual(shortcutFor(press("W", { ctrlKey: true })), {
+    type: "closeTab",
+  });
+});
+
+test("Ctrl+W with other modifiers goes to the terminal", () => {
+  assert.equal(
+    shortcutFor(press("w", { ctrlKey: true, shiftKey: true })),
+    undefined,
+  );
+  assert.equal(
+    shortcutFor(press("w", { ctrlKey: true, altKey: true })),
+    undefined,
+  );
+  assert.equal(
+    shortcutFor(press("w", { ctrlKey: true, metaKey: true })),
+    undefined,
+  );
+});
+
 test("keys with other modifiers go to the terminal", () => {
   assert.equal(shortcutFor(press("n")), undefined);
   assert.equal(

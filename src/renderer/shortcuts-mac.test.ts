@@ -46,6 +46,11 @@ test("on macOS, Cmd+Shift+N starts a temporary session", () => {
   });
 });
 
+test("on macOS, Cmd+W is left to the menu's close item, and Ctrl+W is not a Hive key", () => {
+  assert.equal(shortcutFor(press("w", { metaKey: true })), undefined);
+  assert.equal(shortcutFor(press("w", { ctrlKey: true })), undefined);
+});
+
 test("on macOS, Ctrl+N is not a Hive key, and Ctrl+Tab still cycles", () => {
   assert.equal(shortcutFor(press("n", { ctrlKey: true })), undefined);
   assert.equal(

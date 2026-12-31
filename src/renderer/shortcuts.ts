@@ -5,10 +5,11 @@ export type ShortcutAction =
   | { type: "newSession" }
   | { type: "newTemporarySession" }
   | { type: "search" }
-  | { type: "toggleSidebar" };
+  | { type: "toggleSidebar" }
+  | { type: "closeTab" };
 
 /**
- * The keys Hive handles itself. On macOS the modifier is Cmd. On other systems, new session and search use
+ * The keys Hive handles itself. On macOS the modifier is Cmd. On other systems, new session, search and close tab use
  * plain Ctrl. Ctrl+Tab works everywhere. Shift with the new session key starts a temporary session.
  */
 export function shortcutFor(event: KeyboardEvent): ShortcutAction | undefined {
@@ -42,6 +43,10 @@ export function shortcutFor(event: KeyboardEvent): ShortcutAction | undefined {
     }
     if (plain === "b") {
       return { type: "toggleSidebar" };
+    }
+    // Chrome uses the same key. The Cmd+W of macOS belongs to the menu's close item, so it is not handled here.
+    if (plain === "w") {
+      return { type: "closeTab" };
     }
   }
   if (
