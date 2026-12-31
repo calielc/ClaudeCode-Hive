@@ -1293,6 +1293,7 @@ function buildMenu(): void {
             label: "Window",
             submenu: [
               { role: "minimize" },
+              { role: "zoom" },
               // The Close item has no accelerator here. A menu accelerator on Ctrl+W would close the whole window
               // before the page sees the key, and the page closes the tab with it.
               {
