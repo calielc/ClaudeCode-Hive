@@ -5,7 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { PtyExit } from "@shared/types";
 import { DEFAULT_FONT_SIZE } from "./font-size";
 import { showsEmptyPrompt } from "./prompt-screen";
-import { shortcutFor } from "./shortcuts";
+import { inUndockedWindow, shortcutFor } from "./shortcuts";
 import { type TerminalTheme, toXtermTheme } from "./themes";
 
 /** The font size of all terminals. A new terminal starts with it. */
@@ -120,7 +120,15 @@ export function createEntry(
       return false;
     }
     const handled = clipboardKey(term, event);
-    return handled === undefined ? shortcutFor(event) === undefined : !handled;
+    if (handled !== undefined) {
+      return !handled;
+    }
+    const action = shortcutFor(event);
+    // An undocked window has no tab bar, so its Ctrl+W goes on to the terminal and closes nothing.
+    if (action?.type === "closeTab" && inUndockedWindow()) {
+      return true;
+    }
+    return action === undefined;
   });
   term.onData((data) => {
     if (entry.started) {

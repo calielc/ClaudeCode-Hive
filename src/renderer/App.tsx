@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
+  closeTab,
   cycleTabs,
   focusSearch,
   focusSelected,
@@ -22,7 +23,7 @@ import { UndockedView } from "./components/UndockedView";
 import { WorkspaceBlocked } from "./components/WorkspaceBlocked";
 import type { LayoutMode } from "./panes";
 import { shortcutFor } from "./shortcuts";
-import { useStore } from "./state";
+import { getState, useStore } from "./state";
 import { THEMES, themeNamed } from "./themes";
 
 export function App() {
@@ -38,6 +39,20 @@ export function App() {
     );
   }
   return <MainView />;
+}
+
+/**
+ * Ctrl+W closes the selected tab only when that tab is docked, no dialog is open and the key is not held down.
+ * A dialog is any element of the class `modal`.
+ */
+function canCloseSelectedTab(event: KeyboardEvent): boolean {
+  const { selectedTabId, detached } = getState();
+  return (
+    selectedTabId !== null &&
+    !detached.includes(selectedTabId) &&
+    !event.repeat &&
+    document.querySelector(".modal") === null
+  );
 }
 
 function MainView() {
@@ -73,6 +88,10 @@ function MainView() {
       if (!action) {
         return;
       }
+      // When Ctrl+W does not close a tab, the key goes on, so a text field in a dialog keeps its delete-word key.
+      if (action.type === "closeTab" && !canCloseSelectedTab(event)) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       if (action.type === "cycle") {
@@ -86,6 +105,12 @@ function MainView() {
         focusSearch();
       } else if (action.type === "toggleSidebar") {
         toggleSidebar();
+      } else if (action.type === "closeTab") {
+        // Like the close button of the tab.
+        const selected = getState().selectedTabId;
+        if (selected) {
+          closeTab(selected);
+        }
       }
     };
     window.addEventListener("keydown", onKey, true);
