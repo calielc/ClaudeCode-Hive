@@ -41,6 +41,20 @@ export function App() {
   return <MainView />;
 }
 
+/**
+ * Ctrl+W closes the selected tab only when that tab is docked, no dialog is open and the key is not held down.
+ * A dialog is any element of the class `modal`.
+ */
+function canCloseSelectedTab(event: KeyboardEvent): boolean {
+  const { selectedTabId, detached } = getState();
+  return (
+    selectedTabId !== null &&
+    !detached.includes(selectedTabId) &&
+    !event.repeat &&
+    document.querySelector(".modal") === null
+  );
+}
+
 function MainView() {
   const themeName = useStore((state) => state.themeName);
   const selectedTabId = useStore((state) => state.selectedTabId);
@@ -74,6 +88,10 @@ function MainView() {
       if (!action) {
         return;
       }
+      // When Ctrl+W does not close a tab, the key goes on, so a text field in a dialog keeps its delete-word key.
+      if (action.type === "closeTab" && !canCloseSelectedTab(event)) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       if (action.type === "cycle") {
@@ -88,7 +106,7 @@ function MainView() {
       } else if (action.type === "toggleSidebar") {
         toggleSidebar();
       } else if (action.type === "closeTab") {
-        // Like the close button of the tab. The key does nothing when no tab is selected.
+        // Like the close button of the tab.
         const selected = getState().selectedTabId;
         if (selected) {
           closeTab(selected);
