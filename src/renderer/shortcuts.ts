@@ -8,15 +8,15 @@ export type ShortcutAction =
   | { type: "toggleSidebar" }
   | { type: "closeTab" };
 
-/**
- * The keys Hive handles itself. On macOS the modifier is Cmd. On other systems, new session, search and close tab use
- * plain Ctrl. Ctrl+Tab works everywhere. Shift with the new session key starts a temporary session.
- */
 /** An undocked window has one terminal and no tab bar. It is the page of the route `#/terminal`. */
 export function inUndockedWindow(): boolean {
   return window.location.hash.startsWith("#/terminal");
 }
 
+/**
+ * The keys Hive handles itself. On macOS the modifier is Cmd. On other systems, new session, search and close tab use
+ * plain Ctrl. Ctrl+Tab works everywhere. Shift with the new session key starts a temporary session.
+ */
 export function shortcutFor(event: KeyboardEvent): ShortcutAction | undefined {
   if (event.key === "Tab" && event.ctrlKey && !event.metaKey && !event.altKey) {
     return { type: "cycle", backwards: event.shiftKey };
